@@ -11,6 +11,7 @@ const {
 } = require('./high-risk-policy');
 const { recordHookTelemetry } = require('./telemetry');
 const { reviewLaunchAdvisory } = require('./review-launch-advisory');
+const { partialIssueRead } = require('./issue-read-rules');
 const {
   snapshotWorktreeBeforeShell,
   styleAdvisoryAfterShell,
@@ -298,6 +299,13 @@ function evaluatePreToolUseResult(input) {
   }
   const command = input.tool_input?.command || '';
   const toolName = input.tool_name || '';
+  const partialRead = toolName === 'Bash' ? partialIssueRead(command) : null;
+  if (partialRead) {
+    return resultPreToolUseDeny({
+      reason: partialRead,
+      telemetryName: 'partial-issue-read',
+    });
+  }
   const contexts = [];
   if (toolName === 'apply_patch') {
     const secretDecision = secretDecisionForPatch(command);

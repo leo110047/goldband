@@ -10,7 +10,7 @@ Claude Code 與 Codex 的本機工程配套，集中管理開發守則、工具�
 - 管理 Claude Code／Codex 的本機設定，提供安裝狀態檢查與移除入口。
 - 選裝 Goldband Loop，使用程式碼審查、問題調查、規劃、QA 等工作流程。
 
-Claude 與 Codex 的 hook 分工與刻意保留的差異見[hook 分工](ARCHITECTURE.md#shared-hook-policy-and-host-adapters)。Review 啟動失敗時，hook 提示讀取已安裝的啟動契約；環境證據未完成時提示查看該次報告，不自動重跑。
+Claude 與 Codex 的 hook 分工與刻意保留的差異見[hook 分工](ARCHITECTURE.md#shared-hook-policy-and-host-adapters)。Review 啟動失敗時，hook 提示讀取已安裝的啟動契約；環境證據未完成時提示查看該次報告，不自動重跑。`gh issue view`／`gh pr view` 只讀到本文或只讀到留言時，兩邊的 hook 都會擋下；以 `--json` 同時列出 `body` 與 `comments` 才放行。
 
 ## 安裝前
 

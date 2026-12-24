@@ -12,7 +12,7 @@ See [hook ownership and host differences](ARCHITECTURE.md#shared-hook-policy-and
 - Manages local Claude Code and Codex configuration, with installation checks and uninstall commands.
 - Optionally adds Goldband Loop for code review, investigation, planning, QA, and other workflows.
 
-When a review fails to launch, the hooks point to the installed launch contract; incomplete environment evidence points to that run's report. Hooks do not retry.
+When a review fails to launch, the hooks point to the installed launch contract; incomplete environment evidence points to that run's report. Hooks do not retry. Both hooks deny a `gh issue view` or `gh pr view` call that reads the body without the comments or the comments without the body; list `body` and `comments` together in `--json`.
 
 ## Before Installing
 
