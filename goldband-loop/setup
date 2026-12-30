@@ -912,6 +912,7 @@ install_codex_trusted_workflow_launcher() {
   local codex_goldband="$1"
   local bun_path codex_path trusted_root rule_file marker_file
   bun_path="$(command -v bun)"
+  [ -x "${bun_path}.exe" ] && bun_path="${bun_path}.exe"
   codex_path="$(command -v codex 2>/dev/null || true)"
   case "$bun_path" in
     /*) ;;
