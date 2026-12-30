@@ -224,7 +224,8 @@ The installer carries the complete hook directory in both link and copy modes.
 | Secrets in tool writes | Same signatures, severity and messages; adapters select newly written content. |
 | Shell high-risk guard | Codex has an always-on heuristic; Claude's broader careful mode is opt-in. Both use the same command extraction. |
 | Careful/freeze and interactive review read-only | Claude session modes; Codex has none. Freeze and review read-only deny every non-Bash tool outside `READ_ONLY_TOOLS`, including `Agent`; freeze also denies every Bash command outside its allowlist. Modes are hook state, not a sandbox; review isolation is the native read-only launcher. The review read-only Bash check is a heuristic over the shared shell parser: it does not model writer option forms such as `cp -t DIR`, `install -d`, several `truncate` operands, or `mv` sources, programs run by data commands (`rg --pre`), renamed binaries such as `gsed`, options hidden by shell quoting, runtime paths that are not anchored (`src/tmp/x` counts as runtime), operands produced by command substitution (dropped from the parsed words), or writers behind launchers the parser does not unwrap (`stdbuf`, `flock`). Freeze's Bash allowlist reads raw text the same way: quoted options (`rg '--pre=…'`) and program-running flags beyond `--pre` (`rg --hostname-bin`) are not modeled. |
-| Hook bypass and configuration protection | Gate A and Gate G share `protected-surfaces.js`, `gate-bypass-rules.js` (with `git-no-verify.js`, `git-aliases.js`, and `git-config-args.js`), `shell-write-targets.js`, and `gate-protection.js`, over the shared shell parser with its brace expansion (`shell-braces.js`) and word syntax (`shell-word-syntax.js`); adapters differ only in response. Gate A denies in both hosts, including commands the shared shell parser cannot analyze. Gate G asks in Claude (deny in `bypassPermissions`, silent where Claude's protected-path prompt already applies) and denies in Codex, including project `.codex/` files. `OPERATIONS.md` defines the contract. |
+| Hook bypass and configuration protection | Gate A and Gate G share `protected-surfaces.js` (with `git-config-files.js`, `path-variants.js`, and `scratch-paths.js`), `gate-bypass-rules.js` (with `git-no-verify.js`, `git-aliases.js`, and `git-config-args.js`), `shell-write-targets.js`, and `gate-protection.js`, over the shared shell parser with its brace expansion (`shell-braces.js`) and word syntax (`shell-word-syntax.js`); adapters differ only in response. Gate A denies in both hosts, including commands the shared shell parser cannot analyze. Gate G asks in Claude (deny in `bypassPermissions`, silent where Claude's protected-path prompt already applies) and denies in Codex, including project `.codex/` files. `OPERATIONS.md` defines the contract. |
+| Issue and pull request reads | `issue-read-rules.js` owns the rule over the shared shell parser; both hooks deny a `gh issue view` or `gh pr view` call that returns half of a thread: text output (the body with a comment count, or the comments alone under `--comments`), or `--json` listing only one of `body` and `comments`. A `--json` list with both fields or neither, `--web`, and `--help` pass. `gh api`, aliases, field lists computed at run time, and output trimmed afterwards by `--jq` or a pipeline are outside the check; a command the parser cannot analyze is left to Gate A. |
 | Managed worktree Git writes | Shared native isolation and broker; Claude adds an early hook diagnostic. |
 | Live style advice | `check-code-style.mjs` selects files: paths written by file tools and patches, including move destinations; for a shell command, working-tree files whose identity changed during the call, regardless of exit status. Paths excluded from style checks still get the secret scan; Git-ignored files and background shell commands are not scanned, and pre-commit covers committed writes. Model-facing advisory and JSON output report Biome findings as rule, location, and message only; the terminal text format used by pre-commit adds Biome's full output. Live advice honors `.goldband-no-style-gate` and `GOLDBAND_STYLE_GATE=0`. All checker output passes through `redactSecrets`. `style-gate-advisory.js` locates and runs it for both hosts; copied installs use the Git style gate source record. Advisory; pre-commit blocks. |
 | Subagent completion | Claude prompt hook; no corresponding Codex hook. |
@@ -253,6 +254,29 @@ updates `docs/reports/plugin-expected-assets.json`. The drift gate is
 The plugin deliberately excludes `goldband-loop/`, Playwright/browser/iOS
 tooling, Codex config/rules/hooks/requirements, and public marketplace
 publishing.
+
+The plugin also ships a Claude mod, a Claude-only adapter with no Codex
+equivalent. Its source is `hooks/mod/`; the plugin's `hooks/hooks.json` names
+it under `modules`, beside the command hooks. The mod holds no policy and writes
+no mode state:
+
+- it pins a status line with careful mode, freeze mode, and cross-review (while
+  an active, unexpired review contract exists), read through
+  `hooks/scripts/tools/goldband-status.js`, which queries the same owners the
+  hooks read. A source that cannot answer shows as unavailable, never as
+  inactive.
+- it serves `/goldband-language` by running
+  `commands/scripts/set-goldband-language.sh`, without a model turn. The helper
+  normalizes aliases, exits 2 for an unsupported language, and exits 3 when the
+  Goldband Loop config binary is missing. The plugin does not
+  ship `commands/goldband-language.md`; the installer still links it.
+
+Child processes the mod starts do not receive `CLAUDE_PLUGIN_DATA`, so
+`hooks/mod/install-paths.ts` derives that directory from the one enabled
+installed plugin read from the mod's root and passes it explicitly; with no
+such entry (as under `--plugin-dir`) status shows unavailable. Mod tests under `hooks/mod/tests/` are not shipped;
+`scripts/check-plugin-distribution.mjs` runs `claude plugin validate` and
+`claude plugin test` on a copy of the plugin with them.
 
 ### Codex Plugin Contract
 

@@ -13,7 +13,6 @@
     "commands": [
       "commands/discuss.md",
       "commands/goldband-cross-review.md",
-      "commands/goldband-language.md",
       "commands/goldband-plan.md",
       "commands/goldband.md",
       "commands/verify-config.md"
@@ -87,6 +86,9 @@
       "hooks/scripts/lib/hook-router/shell-braces.js",
       "hooks/scripts/lib/hook-router/git-aliases.js",
       "hooks/scripts/lib/hook-router/git-config-args.js",
+      "hooks/scripts/lib/hook-router/git-config-files.js",
+      "hooks/scripts/lib/hook-router/path-variants.js",
+      "hooks/scripts/lib/hook-router/scratch-paths.js",
       "hooks/scripts/lib/hook-router/git-no-verify.js",
       "hooks/scripts/lib/hook-router/shell-word-syntax.js",
       "hooks/scripts/lib/hook-router/shell-output.js",
@@ -96,6 +98,12 @@
     "hookScripts": [
       "hooks/scripts/hooks/hook-router.js",
       "hooks/scripts/hooks/skill-activation-suggestions.js"
+    ],
+    "modules": [
+      "hooks/mod/register.ts"
+    ],
+    "modReplacedCommands": [
+      "commands/goldband-language.md"
     ],
     "rules": [
       "rules/architecture-boundaries.md",
@@ -124,6 +132,7 @@
       "codex/hooks/telemetry.js",
       "codex/hooks/telemetry-schema.cjs",
       "codex/hooks/review-launch-advisory.js",
+      "codex/hooks/issue-read-rules.js",
       "codex/hooks/secret-patterns.js",
       "codex/hooks/style-gate-advisory.js",
       "codex/hooks/freeze-mode-rules.js",
@@ -136,6 +145,9 @@
       "codex/hooks/shell-braces.js",
       "codex/hooks/git-aliases.js",
       "codex/hooks/git-config-args.js",
+      "codex/hooks/git-config-files.js",
+      "codex/hooks/path-variants.js",
+      "codex/hooks/scratch-paths.js",
       "codex/hooks/git-no-verify.js",
       "codex/hooks/shell-word-syntax.js",
       "codex/hooks/shell-output.js",

@@ -6,6 +6,7 @@ const { isModeActive, setModeActive } = require('./mode-state');
 const { matchCarefulModeRisk } = require('./careful-mode-rules');
 const { matchFreezeModeBashViolation } = require('./freeze-mode-rules');
 const { managedWorktreeBashViolation } = require('./managed-worktree-policy');
+const { partialIssueRead } = require('./issue-read-rules');
 const {
   inspectShellCommand,
   SHELL_ANALYSIS_FAILURE,
@@ -30,6 +31,11 @@ const PRETOOL_DENY_POLICIES = [
     name: 'gate-g-protected-config',
     description:
       'denies protected configuration writes in bypassPermissions mode; other modes ask',
+  },
+  {
+    name: 'partial-issue-read',
+    description:
+      'blocks gh issue/pr view calls that read the body without the comments or the comments without the body',
   },
 ];
 
@@ -387,6 +393,15 @@ function evaluateBashPolicy(context) {
     evaluateFreezeBashPolicy(context) ||
     evaluateCarefulBashPolicy(context);
   if (modeDecision) return modeDecision;
+
+  const partialRead = partialIssueRead(command);
+  if (partialRead) {
+    return {
+      decision: 'block',
+      blockedBy: 'partial-issue-read',
+      logs: [`[Hook] BLOCKED: ${partialRead}`, `[Hook] Command: ${command}`],
+    };
+  }
 
   if (/\bgit\s+push\b/.test(command)) {
     return {

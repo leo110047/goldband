@@ -49,6 +49,16 @@ const GENERATED_RULE_SKILL_PATH = path.join(
   'SKILL.md',
 );
 
+// The Claude mod replaces this markdown command for plugin installs; the
+// installer still links it from commands/.
+const MOD_REPLACED_COMMANDS = ['commands/goldband-language.md'];
+const MOD_SOURCE_DIR = 'hooks/mod';
+const MOD_MODULE = './mod/register.ts';
+// Mod tests run from a temporary copy (check-plugin-distribution.mjs) and are
+// not shipped.
+export const MOD_TESTS_DIR = 'tests';
+export const MOD_SOURCE_PATH = path.join(ROOT_DIR, MOD_SOURCE_DIR);
+
 const MANAGED_COMMANDS = [
   '.claude-plugin/plugin.json',
   '.claude-plugin/marketplace.json',
@@ -61,6 +71,7 @@ const MANAGED_COMMANDS = [
   'codex/hooks/module-loader.js',
   'codex/hooks/telemetry-schema.cjs',
   'codex/hooks/review-launch-advisory.js',
+  'codex/hooks/issue-read-rules.js',
   'codex/hooks/style-gate-advisory.js',
   'codex/hooks/freeze-mode-rules.js',
   'hooks/scripts/lib/telemetry-schema.cjs',
@@ -74,6 +85,9 @@ const MANAGED_COMMANDS = [
   'codex/hooks/shell-braces.js',
   'codex/hooks/git-aliases.js',
   'codex/hooks/git-config-args.js',
+  'codex/hooks/git-config-files.js',
+  'codex/hooks/path-variants.js',
+  'codex/hooks/scratch-paths.js',
   'codex/hooks/git-no-verify.js',
   'codex/hooks/shell-word-syntax.js',
   'codex/hooks/shell-output.js',
@@ -85,7 +99,9 @@ const MANAGED_COMMANDS = [
 ];
 
 export function buildPluginArtifacts() {
-  const commands = markdownFiles('commands');
+  const commands = markdownFiles('commands').filter(
+    (command) => !MOD_REPLACED_COMMANDS.includes(command),
+  );
   const sourceSkills = skillDirs('skills/global');
   const rules = markdownFiles('rules');
   const hookConfig = buildPluginHooks();
@@ -107,10 +123,17 @@ export function buildPluginArtifacts() {
     [GENERATED_RULE_SKILL_PATH, buildRuleSkill(rules)],
   ]);
 
+  addSourceDirectoryArtifacts(artifacts);
+  addSharedAdapterArtifacts(artifacts);
+  return artifacts;
+}
+
+function addSourceDirectoryArtifacts(artifacts) {
   addDirectoryArtifacts(
     artifacts,
     'commands',
     path.join(PLUGIN_ROOT_PATH, 'commands'),
+    (relative) => !MOD_REPLACED_COMMANDS.includes(`commands/${relative}`),
   );
   addDirectoryArtifacts(
     artifacts,
@@ -127,8 +150,12 @@ export function buildPluginArtifacts() {
     'rules',
     path.join(PLUGIN_ROOT_PATH, 'rules'),
   );
-  addSharedAdapterArtifacts(artifacts);
-  return artifacts;
+  addDirectoryArtifacts(
+    artifacts,
+    MOD_SOURCE_DIR,
+    path.join(PLUGIN_ROOT_PATH, 'hooks', 'mod'),
+    (relative) => !relative.startsWith(`${MOD_TESTS_DIR}/`),
+  );
 }
 
 const HOOK_ROUTER_DIR = 'hooks/scripts/lib/hook-router';
@@ -149,6 +176,9 @@ const SHARED_ADAPTER_COPIES = [
     'shell-braces.js',
     'git-aliases.js',
     'git-config-args.js',
+    'git-config-files.js',
+    'path-variants.js',
+    'scratch-paths.js',
     'git-no-verify.js',
     'shell-word-syntax.js',
     'secret-patterns.js',
@@ -157,6 +187,7 @@ const SHARED_ADAPTER_COPIES = [
     'cross-review-gate.js',
     'module-loader.js',
     'review-launch-advisory.js',
+    'issue-read-rules.js',
     'style-gate-advisory.js',
     'freeze-mode-rules.js',
   ].map((file) => [`${HOOK_ROUTER_DIR}/${file}`, `codex/hooks/${file}`]),
@@ -256,6 +287,7 @@ function buildExpectedCodexAssets() {
       'codex/hooks/telemetry.js',
       'codex/hooks/telemetry-schema.cjs',
       'codex/hooks/review-launch-advisory.js',
+      'codex/hooks/issue-read-rules.js',
       'codex/hooks/secret-patterns.js',
       'codex/hooks/style-gate-advisory.js',
       'codex/hooks/freeze-mode-rules.js',
@@ -268,6 +300,9 @@ function buildExpectedCodexAssets() {
       'codex/hooks/shell-braces.js',
       'codex/hooks/git-aliases.js',
       'codex/hooks/git-config-args.js',
+      'codex/hooks/git-config-files.js',
+      'codex/hooks/path-variants.js',
+      'codex/hooks/scratch-paths.js',
       'codex/hooks/git-no-verify.js',
       'codex/hooks/shell-word-syntax.js',
       'codex/hooks/shell-output.js',
@@ -280,6 +315,28 @@ function buildExpectedCodexAssets() {
       'Codex plugins exist but package Codex skills/apps/MCP, not Claude Code settings. Root Codex install remains install.sh.',
   };
 }
+
+// Claude hook runtime files listed in the expected-assets report.
+const CLAUDE_RUNTIME_DEPENDENCIES = [
+  'hooks/scripts/lib/telemetry-schema.cjs',
+  'hooks/scripts/lib/hook-router/secret-patterns.js',
+  'hooks/scripts/lib/hook-router/shell-commands.js',
+  'hooks/scripts/lib/hook-router/shell-policy.js',
+  'hooks/scripts/lib/hook-router/gate-protection.js',
+  'hooks/scripts/lib/hook-router/gate-bypass-rules.js',
+  'hooks/scripts/lib/hook-router/protected-surfaces.js',
+  'hooks/scripts/lib/hook-router/shell-write-targets.js',
+  'hooks/scripts/lib/hook-router/shell-braces.js',
+  'hooks/scripts/lib/hook-router/git-aliases.js',
+  'hooks/scripts/lib/hook-router/git-config-args.js',
+  'hooks/scripts/lib/hook-router/git-config-files.js',
+  'hooks/scripts/lib/hook-router/path-variants.js',
+  'hooks/scripts/lib/hook-router/scratch-paths.js',
+  'hooks/scripts/lib/hook-router/git-no-verify.js',
+  'hooks/scripts/lib/hook-router/shell-word-syntax.js',
+  'hooks/scripts/lib/hook-router/shell-output.js',
+  'hooks/scripts/lib/hook-router/shell-invocation.js',
+];
 
 function buildExpectedAssets({ commands, hookConfig, rules, sourceSkills }) {
   return {
@@ -298,27 +355,17 @@ function buildExpectedAssets({ commands, hookConfig, rules, sourceSkills }) {
       skills: [...sourceSkills, 'goldband-rules'],
       hooks: summarizeHooks(hookConfig.hooks),
       runtimeDependencies: [
-        'hooks/scripts/lib/telemetry-schema.cjs',
-        'hooks/scripts/lib/hook-router/secret-patterns.js',
-        'hooks/scripts/lib/hook-router/shell-commands.js',
-        'hooks/scripts/lib/hook-router/shell-policy.js',
-        'hooks/scripts/lib/hook-router/gate-protection.js',
-        'hooks/scripts/lib/hook-router/gate-bypass-rules.js',
-        'hooks/scripts/lib/hook-router/protected-surfaces.js',
-        'hooks/scripts/lib/hook-router/shell-write-targets.js',
-        'hooks/scripts/lib/hook-router/shell-braces.js',
-        'hooks/scripts/lib/hook-router/git-aliases.js',
-        'hooks/scripts/lib/hook-router/git-config-args.js',
-        'hooks/scripts/lib/hook-router/git-no-verify.js',
-        'hooks/scripts/lib/hook-router/shell-word-syntax.js',
-        'hooks/scripts/lib/hook-router/shell-output.js',
-        'hooks/scripts/lib/hook-router/shell-invocation.js',
+        ...CLAUDE_RUNTIME_DEPENDENCIES,
         ...runtimeDependencyPaths('hooks/scripts/lib'),
       ],
       hookScripts: [
         'hooks/scripts/hooks/hook-router.js',
         'hooks/scripts/hooks/skill-activation-suggestions.js',
       ],
+      modules: hookConfig.modules.map((module) =>
+        path.posix.join('hooks', module),
+      ),
+      modReplacedCommands: MOD_REPLACED_COMMANDS,
       rules,
       rulesManifest: 'rules/manifest.json',
       generatedRuleSkill: relativePath(GENERATED_RULE_SKILL_PATH),
@@ -370,7 +417,7 @@ function buildPluginHooks() {
   );
   const hooks = JSON.parse(JSON.stringify(source.hooks || {}));
   rewriteHookCommands(hooks);
-  return { hooks };
+  return { hooks, modules: [MOD_MODULE] };
 }
 
 function rewriteHookCommands(node) {
@@ -449,10 +496,16 @@ function skillDirs(dir) {
     .sort();
 }
 
-function addDirectoryArtifacts(artifacts, sourceDir, destinationDir) {
+function addDirectoryArtifacts(
+  artifacts,
+  sourceDir,
+  destinationDir,
+  include = () => true,
+) {
   const sourceRoot = path.join(ROOT_DIR, sourceDir);
   for (const sourceFile of listFiles(sourceRoot)) {
     const relative = path.relative(sourceRoot, sourceFile);
+    if (!include(relative.split(path.sep).join('/'))) continue;
     const destination = path.join(destinationDir, relative);
     artifacts.set(destination, fs.readFileSync(sourceFile, 'utf8'));
   }

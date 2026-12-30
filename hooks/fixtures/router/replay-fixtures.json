@@ -1110,6 +1110,31 @@
     }
   },
   {
+    "id": "careful-rm-rf-corrupt-state-negative",
+    "coverage": {
+      "category": "careful-mode",
+      "policy": "rm-rf",
+      "expectedDecision": "allow",
+      "variant": "negative",
+      "regressionSource": "mode-state-corrupt-is-inactive"
+    },
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "tool_name": "Bash",
+      "session_id": "careful-session",
+      "tool_input": {
+        "command": "rm -rf /tmp/danger"
+      }
+    },
+    "setup": {
+      "modeStateRaw": "{\"modes\": {\"careful-mode\": {\"active\": true"
+    },
+    "expect": {
+      "exitCode": 0,
+      "decision": "allow"
+    }
+  },
+  {
     "id": "careful-rm-rf-negative",
     "coverage": {
       "category": "careful-mode",
@@ -4783,6 +4808,57 @@
       "tool_name": "Bash",
       "tool_input": {
         "command": "git config alias.zz log && git zz -n 3"
+      },
+      "cwd": "/tmp/goldband-replay-project"
+    },
+    "expect": {
+      "exitCode": 0,
+      "decision": "allow",
+      "stdoutExcludes": [
+        "permissionDecision"
+      ]
+    }
+  },
+  {
+    "id": "pretool-block-partial-issue-read",
+    "coverage": {
+      "category": "pretool-policy",
+      "policy": "partial-issue-read",
+      "expectedDecision": "block",
+      "variant": "positive",
+      "regressionSource": "issue-comments-read-without-body"
+    },
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh issue view 5 --comments"
+      },
+      "cwd": "/tmp/goldband-replay-project"
+    },
+    "expect": {
+      "exitCode": 2,
+      "decision": "block",
+      "stderrIncludes": [
+        "gh issue view prints half of the thread",
+        "gh issue view <number> --json title,body,comments"
+      ]
+    }
+  },
+  {
+    "id": "pretool-allow-whole-issue-read",
+    "coverage": {
+      "category": "pretool-policy",
+      "policy": "partial-issue-read",
+      "expectedDecision": "allow",
+      "variant": "negative",
+      "regressionSource": "issue-body-and-comments-read-together"
+    },
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh issue view 5 --json title,body,comments"
       },
       "cwd": "/tmp/goldband-replay-project"
     },
