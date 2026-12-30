@@ -41,6 +41,14 @@ goldband_strip_hooks_override() {
   fi
 }
 
+# Git for Windows prints absolute paths with a drive letter, such as `C:/repo/.git`.
+goldband_is_absolute_path() {
+  case "$1" in
+    /* | [A-Za-z]:[\\/]*) return 0 ;;
+  esac
+  return 1
+}
+
 goldband_project_hooks_dir() {
   local repo_root="$1"
   local common_dir="$2"
@@ -53,18 +61,20 @@ goldband_project_hooks_dir() {
     local$'\t'* | worktree$'\t'*) configured="${scoped#*$'\t'}" ;;
   esac
   if [ -n "$configured" ] && ! [ "$configured" -ef "$hook_dir" ]; then
-    case "$configured" in
-      /*) printf '%s\n' "$configured" ;;
-      *) printf '%s/%s\n' "$repo_root" "$configured" ;;
-    esac
+    if goldband_is_absolute_path "$configured"; then
+      printf '%s\n' "$configured"
+    else
+      printf '%s/%s\n' "$repo_root" "$configured"
+    fi
     return 0
   fi
 
   [ -n "$common_dir" ] || return 1
-  case "$common_dir" in
-    /*) printf '%s/hooks\n' "$common_dir" ;;
-    *) printf '%s/%s/hooks\n' "$repo_root" "$common_dir" ;;
-  esac
+  if goldband_is_absolute_path "$common_dir"; then
+    printf '%s/hooks\n' "$common_dir"
+  else
+    printf '%s/%s/hooks\n' "$repo_root" "$common_dir"
+  fi
 }
 
 # Sets GOLDBAND_REPO_ROOT and GOLDBAND_COMMON_DIR for the current repository.

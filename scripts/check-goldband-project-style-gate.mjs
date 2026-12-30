@@ -79,6 +79,12 @@ const checks = [
     args: ['scripts/test-code-style-gate.mjs'],
     after: [
       {
+        id: 'git-hook-paths-self-test',
+        label: 'Git hook path self-test',
+        command: 'node',
+        args: ['scripts/test-git-hook-paths.mjs'],
+      },
+      {
         id: 'project-style-gate-self-test',
         label: 'Project style gate self-test',
         command: 'node',
@@ -90,6 +96,7 @@ const checks = [
       file === 'scripts/check-code-style.mjs' ||
       file === 'scripts/check-goldband-project-style-gate.mjs' ||
       file === 'scripts/test-code-style-gate.mjs' ||
+      file === 'scripts/test-git-hook-paths.mjs' ||
       file === 'scripts/test-style-gate-install.mjs' ||
       file === 'scripts/test-goldband-project-style-gate.mjs' ||
       file.startsWith('scripts/lib/code-style/'),

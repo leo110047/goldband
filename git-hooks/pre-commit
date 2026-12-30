@@ -16,12 +16,8 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
 block_managed_worktree_commit() {
   local git_dir marker
-  git_dir="$(git rev-parse --git-dir 2>/dev/null || true)"
+  git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
   [ -n "$git_dir" ] || return 0
-  case "$git_dir" in
-    /*) ;;
-    *) git_dir="$repo_root/$git_dir" ;;
-  esac
   marker="$git_dir/goldband-managed-worktree.json"
   [ -f "$marker" ] || return 0
   echo "[goldband] BLOCKED: managed worktrees cannot commit directly." >&2

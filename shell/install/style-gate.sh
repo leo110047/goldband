@@ -199,8 +199,9 @@ install_goldband_project_style_gate() {
     if [ -z "$common_dir" ]; then
         return
     fi
+    # Git for Windows prints an absolute path with a drive letter.
     case "$common_dir" in
-        /*) ;;
+        /* | [A-Za-z]:[\\/]*) ;;
         *) common_dir="$REPO_DIR/$common_dir" ;;
     esac
 
