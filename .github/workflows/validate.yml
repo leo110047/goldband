@@ -172,7 +172,7 @@ jobs:
 
   linux-free-suite:
     name: Linux free suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -205,7 +205,7 @@ jobs:
 
   linux-playwright-integration:
     name: Linux Playwright integration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
