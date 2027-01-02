@@ -83,6 +83,9 @@ try:
 except Exception:
     data = {}
 
+# A native Windows Python would end each line with CRLF, and the shell would
+# read a target named with a trailing carriage return.
+sys.stdout.reconfigure(newline="\n")
 for target in data.get("targets", []):
     if isinstance(target, str) and target:
         print(target)
