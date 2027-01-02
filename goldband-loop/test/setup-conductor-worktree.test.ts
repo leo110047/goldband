@@ -7,6 +7,25 @@ import * as os from 'os';
 const ROOT = path.resolve(import.meta.dir, '..');
 const SETUP_SCRIPT = path.join(ROOT, 'setup');
 
+// Git Bash copies instead of linking unless it is told to create native
+// symlinks; the variable means nothing to other shells.
+const SHELL_ENV = { ...process.env, MSYS: 'winsymlinks:nativestrict' };
+
+function shell(command: string, args: string[]) {
+  return spawnSync(command, args, { encoding: 'utf8', env: SHELL_ENV });
+}
+
+// The path as bash names it: Git Bash reports `/c/...` for `C:\...`.
+function shellPath(target: string): string {
+  if (process.platform !== 'win32') return target;
+  return shell('bash', ['-c', 'cygpath -u "$1"', 'bash', target]).stdout.trim();
+}
+
+// Mirrors setup's SOURCE_GOLDBAND_DIR resolution (`pwd -P`).
+function shellRealPath(directory: string): string {
+  return shell('bash', ['-c', 'cd "$1" && pwd -P', 'bash', directory]).stdout.trim();
+}
+
 describe('setup: Conductor worktree guard', () => {
 
   test('same-directory workflow docs preserve the executable source owner', () => {
@@ -18,7 +37,7 @@ describe('setup: Conductor worktree guard', () => {
       fs.writeFileSync(path.join(workflows, 'run.ts'), '// executable owner\n');
       fs.writeFileSync(path.join(workflows, 'review.ts'), '// executable owner\n');
       const helper = path.join(ROOT, 'scripts', 'prepare-internal-workflow-root.sh');
-      const sameDir = spawnSync('bash', [helper, source, source], { encoding: 'utf8' });
+      const sameDir = shell('bash', [helper, shellPath(source), shellPath(source)]);
       expect(sameDir.status, sameDir.stderr).toBe(0);
       expect(fs.readFileSync(path.join(workflows, 'run.ts'), 'utf8')).toContain('executable owner');
       expect(fs.readFileSync(path.join(workflows, 'review.ts'), 'utf8')).toContain('executable owner');
@@ -26,14 +45,14 @@ describe('setup: Conductor worktree guard', () => {
       const installed = path.join(tmp, 'installed', 'goldband');
       fs.mkdirSync(path.join(installed, 'workflows'), { recursive: true });
       fs.writeFileSync(path.join(installed, 'workflows', 'stale.ts'), '// stale\n');
-      const separate = spawnSync('bash', [helper, installed, source], { encoding: 'utf8' });
+      const separate = shell('bash', [helper, shellPath(installed), shellPath(source)]);
       expect(separate.status, separate.stderr).toBe(0);
       expect(fs.existsSync(path.join(installed, 'workflows', 'stale.ts'))).toBe(false);
 
       const installedAlias = path.join(tmp, 'installed-alias');
       fs.symlinkSync(installed, installedAlias);
       fs.writeFileSync(path.join(installed, 'workflows', 'stale-again.ts'), '// stale\n');
-      const canonical = spawnSync('bash', [helper, installedAlias, source], { encoding: 'utf8' });
+      const canonical = shell('bash', [helper, shellPath(installedAlias), shellPath(source)]);
       expect(canonical.status, canonical.stderr).toBe(0);
       expect(fs.existsSync(path.join(installed, 'workflows', 'stale-again.ts'))).toBe(false);
 
@@ -41,11 +60,11 @@ describe('setup: Conductor worktree guard', () => {
       const traversalToRoot = `${realTemporaryRoot}/${'../'.repeat(
         realTemporaryRoot.split(path.sep).filter(Boolean).length,
       )}`;
-      const rootTraversal = spawnSync('bash', [
+      const rootTraversal = shell('bash', [
         helper,
-        traversalToRoot,
-        source,
-      ], { encoding: 'utf8' });
+        shellPath(traversalToRoot),
+        shellPath(source),
+      ]);
       expect(rootTraversal.status).toBe(2);
       expect(rootTraversal.stderr).toContain('canonical filesystem root');
     } finally {
@@ -93,7 +112,7 @@ describe('setup: Conductor worktree guard', () => {
       fs.mkdirSync(source);
       fs.mkdirSync(dest);
       // The buggy invocation: target dest is an existing real dir.
-      const result = spawnSync('ln', ['-snf', source, dest], { encoding: 'utf-8' });
+      const result = shell('ln', ['-snf', source, dest]);
       expect(result.status).toBe(0);
       // Child symlink leaked inside dest.
       const leaked = path.join(dest, path.basename(source));
@@ -135,7 +154,7 @@ describe('setup: Conductor worktree guard', () => {
           echo "LINKED"
         fi
       `;
-      const result = spawnSync('bash', ['-c', script], { encoding: 'utf-8' });
+      const result = shell('bash', ['-c', script]);
       expect(result.status).toBe(0);
       expect(result.stdout.trim()).toBe('SKIP');
       // No child symlink leaked.
@@ -170,7 +189,7 @@ describe('setup: Conductor worktree guard', () => {
           echo "LINKED"
         fi
       `;
-      const result = spawnSync('bash', ['-c', script], { encoding: 'utf-8' });
+      const result = shell('bash', ['-c', script]);
       expect(result.status).toBe(0);
       expect(result.stdout.trim()).toBe('LINKED');
       expect(fs.lstatSync(dest).isSymbolicLink()).toBe(true);
@@ -209,7 +228,7 @@ describe('setup: Conductor worktree guard', () => {
           echo "LINKED"
         fi
       `;
-      const result = spawnSync('bash', ['-c', script], { encoding: 'utf-8' });
+      const result = shell('bash', ['-c', script]);
       expect(result.status).toBe(0);
       expect(result.stdout.trim()).toBe('LINKED');
       expect(fs.readlinkSync(dest)).toBe(source);
@@ -224,8 +243,9 @@ describe('setup: Conductor worktree guard', () => {
       const source = path.join(tmp, 'source-worktree');
       fs.mkdirSync(source);
       // Mirror setup's SOURCE_GOLDBAND_DIR resolution (`pwd -P`) so the comparison
-      // is fair on macOS where /tmp itself is a symlink to /private/tmp.
-      const resolvedSource = fs.realpathSync(source);
+      // is fair on macOS where /tmp itself is a symlink to /private/tmp, and on
+      // Git Bash where the shell names the directory differently.
+      const resolvedSource = shellRealPath(source);
       // Degenerate case: existing real dir IS the source.
       const dest = source;
       const script = `
@@ -241,7 +261,7 @@ describe('setup: Conductor worktree guard', () => {
         fi
         echo "skip=$_SKIP_CLAUDE_REGISTER"
       `;
-      const result = spawnSync('bash', ['-c', script], { encoding: 'utf-8' });
+      const result = shell('bash', ['-c', script]);
       expect(result.status).toBe(0);
       expect(result.stdout.trim()).toBe('skip=0');
     } finally {

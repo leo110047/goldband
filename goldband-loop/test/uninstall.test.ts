@@ -125,6 +125,28 @@ describe('goldband-uninstall', () => {
       expect(fs.existsSync(path.join(mockHome, '.goldband', 'config.json'))).toBe(true);
     });
 
+    test.each([
+      ['the home directory', () => mockHome],
+      ['a parent of the home directory', () => path.dirname(mockHome)],
+    ])('refuses a state directory that is %s', (_name, stateDir) => {
+      const result = spawnSync('bash', [UNINSTALL, '--force'], {
+        stdio: 'pipe',
+        env: {
+          ...process.env,
+          HOME: mockHome,
+          GOLDBAND_DIR: path.join(mockHome, '.claude', 'skills', 'goldband'),
+          GOLDBAND_STATE_DIR: stateDir(),
+        },
+        cwd: mockGitRoot,
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr.toString()).toContain('refusing to remove state directory');
+      // It stops before it removes anything.
+      expect(fs.existsSync(path.join(mockHome, '.claude', 'skills', 'goldband'))).toBe(true);
+      expect(fs.existsSync(path.join(mockHome, '.goldband', 'config.json'))).toBe(true);
+    });
+
     test('clean system outputs nothing to remove', () => {
       const cleanHome = path.join(tmpDir, 'clean-home');
       fs.mkdirSync(cleanHome, { recursive: true });

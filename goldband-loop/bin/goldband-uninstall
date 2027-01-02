@@ -59,6 +59,31 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# ─── Refuse an unsafe state directory ────────────────────────
+# The state directory is removed whole, so GOLDBAND_STATE_DIR must not name a
+# filesystem root, the home directory, or a directory that contains it. `-ef`
+# compares identity, so letter case cannot hide a match on Windows. Git Bash and
+# Cygwin mount each drive below `/`; `cygpath -w` names such a root `C:\`.
+if [ "$KEEP_STATE" -eq 0 ] && [ -d "$STATE_DIR" ]; then
+  _STATE_REAL="$(cd "$STATE_DIR" && pwd -P)"
+  _HOME_ANCESTOR="$(cd "$HOME" && pwd -P)"
+  _STATE_UNSAFE=0
+  while :; do
+    [ "$_STATE_REAL" -ef "$_HOME_ANCESTOR" ] && _STATE_UNSAFE=1
+    [ "$_HOME_ANCESTOR" = "/" ] && break
+    _HOME_ANCESTOR="$(dirname "$_HOME_ANCESTOR")"
+  done
+  if command -v cygpath >/dev/null 2>&1; then
+    case "$(cygpath -w "$_STATE_REAL")" in
+      [A-Za-z]:\\) _STATE_UNSAFE=1 ;;
+    esac
+  fi
+  if [ "$_STATE_UNSAFE" -eq 1 ]; then
+    echo "goldband-uninstall: refusing to remove state directory $STATE_DIR: it is a filesystem root, the home directory, or a parent of it" >&2
+    exit 1
+  fi
+fi
+
 # ─── Confirmation ────────────────────────────────────────────
 if [ "$FORCE" -eq 0 ]; then
   echo "This will remove goldband from your system:"
