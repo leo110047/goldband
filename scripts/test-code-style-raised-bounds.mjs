@@ -16,6 +16,8 @@ const RULE = 'raised-bound';
 const tests = [
   ['a raised timeout is advisory and keeps exit 0', testRaisedTimeoutAdvises],
   ['camelCase and separated numbers are read', testIdentifierAndSeparators],
+  ['a number with a unit suffix is read', testUnitSuffix],
+  ['a line added beside the bound does not hide it', testAddedNeighbour],
   ['a lowered bound is silent', testLoweredBoundSilent],
   ['a raised number on an unrelated line is silent', testUnrelatedLineSilent],
   ['a new bound with no replaced line is silent', testNewBoundSilent],
@@ -49,6 +51,30 @@ function testIdentifierAndSeparators() {
   );
   assertEqual(advisories(result).length, 1, result.stdout);
   assertIncludes(advisories(result)[0].message, '5000 -> 60000');
+}
+
+function testUnitSuffix() {
+  const raised = stagedChange(
+    "export const timeout = '30s';\n",
+    "export const timeout = '300s';\n",
+  );
+  assertEqual(advisories(raised).length, 1, raised.stdout);
+  assertIncludes(advisories(raised)[0].message, '30 -> 300');
+  const otherUnit = stagedChange(
+    "export const timeout = '30s';\n",
+    "export const timeout = '500ms';\n",
+  );
+  assertEqual(advisories(otherUnit).length, 0, otherUnit.stdout);
+}
+
+function testAddedNeighbour() {
+  const result = stagedChange(
+    'const REQUEST_TIMEOUT_MS = 5000;\n',
+    '// CI is slow\nconst REQUEST_TIMEOUT_MS = 30000;\n',
+  );
+  assertEqual(advisories(result).length, 1, result.stdout);
+  assertEqual(advisories(result)[0].line, 2);
+  assertIncludes(advisories(result)[0].message, '5000 -> 30000');
 }
 
 function testLoweredBoundSilent() {
