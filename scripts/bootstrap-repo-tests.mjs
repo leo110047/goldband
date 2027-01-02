@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEntryPoint } from './lib/entry-point.mjs';
@@ -9,6 +8,7 @@ import {
   runPackageCommand,
 } from './lib/package-command.mjs';
 import {
+  detectBunVersion,
   listLegacyHostSkillArtifacts,
   minimumBunVersion,
   removeLegacyHostSkillArtifacts,
@@ -76,8 +76,7 @@ function parseArgs(args) {
 
 function assertSupportedBun() {
   const minimum = minimumBunVersion(ROOT);
-  const result = spawnSync(bunCommand, ['--version'], { encoding: 'utf8' });
-  const current = result.status === 0 ? result.stdout.trim() : '';
+  const current = detectBunVersion();
   if (!current || !versionAtLeast(current, minimum)) {
     throw new Error(
       `Bun >=${minimum} is required; found ${current || 'not installed'}`,

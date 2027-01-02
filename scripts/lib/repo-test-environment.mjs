@@ -173,7 +173,7 @@ export function formatRepoTestPreflightFailure(problems) {
   ].join('\n');
 }
 
-function detectBunVersion() {
+export function detectBunVersion() {
   const result = spawnSync(bunCommand, ['--version'], { encoding: 'utf8' });
   if (result.status !== 0) return null;
   return result.stdout.trim();

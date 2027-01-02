@@ -57,6 +57,14 @@ jobs:
             test/brain-sync-windows-paths.test.ts \
             make-pdf/test/cli.test.ts
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Test repository test runner and bootstrap entry points
+        working-directory: .
+        run: npm run test:repo-environment
+
   windows-setup-e2e:
     name: Windows Setup E2E
     runs-on: windows-latest
