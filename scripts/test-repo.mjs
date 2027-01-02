@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import {
+  bunCommand,
+  npmCommand,
+  runPackageCommand,
+} from './lib/package-command.mjs';
 import {
   formatRepoTestPreflightFailure,
   inspectRepoTestEnvironment,
 } from './lib/repo-test-environment.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const bunCmd = process.platform === 'win32' ? 'bun.exe' : 'bun';
 
 const TEST_SUITES = [
   suite({
@@ -24,147 +26,147 @@ const TEST_SUITES = [
     id: 'root:manifest',
     label: 'Root generated capability surfaces',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'check:manifest'],
   }),
   suite({
     id: 'root:capability-invocations',
     label: 'Root capability invocation validation',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:capability-invocations'],
   }),
   suite({
     id: 'root:workflow-contracts',
     label: 'Root workflow contract tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:workflow-contracts'],
   }),
   suite({
     id: 'root:decision-guidance',
     label: 'Root decision guidance and installer readback',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:decision-guidance'],
   }),
   suite({
     id: 'root:app-support',
     label: 'Root app support tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:app-support'],
   }),
   suite({
     id: 'root:plugin-distribution',
     label: 'Root plugin distribution tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:plugin-distribution'],
   }),
   suite({
     id: 'root:style-gate',
     label: 'Root style gate tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:style-gate'],
   }),
   suite({
     id: 'root:project-style-gate',
     label: 'Root project style gate tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:project-style-gate'],
   }),
   suite({
     id: 'root:sandbox-image-lifecycle',
     label: 'Sandbox test image lifecycle',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:sandbox-image-lifecycle'],
   }),
   suite({
     id: 'root:unused-exports',
     label: 'Root unused export check',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:unused-exports'],
   }),
   suite({
     id: 'root:codex-portability',
     label: 'Root Codex portability tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:codex-portability'],
   }),
   suite({
     id: 'root:hook-router',
     label: 'Root hook router tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:hook-router'],
   }),
   suite({
     id: 'root:telemetry',
     label: 'Root telemetry tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:telemetry'],
   }),
   suite({
     id: 'root:hook-router-coverage',
     label: 'Root hook router coverage matrix',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:hook-router:coverage'],
   }),
   suite({
     id: 'root:eval-budget-cap',
     label: 'Root eval budget cap tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:eval-budget-cap'],
   }),
   suite({
     id: 'root:auto-update',
     label: 'Root auto-update tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:auto-update'],
   }),
   suite({
     id: 'root:config-preservation',
     label: 'Root personal settings and optional status line preservation',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:config-preservation'],
   }),
   suite({
     id: 'root:launchers',
     label: 'Root shell launcher tests',
     cwd: ROOT,
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'test:launchers'],
   }),
   suite({
     id: 'mcp:test',
     label: 'MCP server tests',
     cwd: join(ROOT, 'mcp', 'server'),
-    command: npmCmd,
+    command: npmCommand,
     args: ['test'],
   }),
   suite({
     id: 'mcp:smoke',
     label: 'MCP server smoke test',
     cwd: join(ROOT, 'mcp', 'server'),
-    command: npmCmd,
+    command: npmCommand,
     args: ['run', 'smoke'],
   }),
   suite({
     id: 'goldband-loop:source',
     label: 'Goldband Loop source quality',
     cwd: join(ROOT, 'goldband-loop'),
-    command: bunCmd,
+    command: bunCommand,
     args: ['run', 'check:source'],
   }),
   suite({
@@ -178,14 +180,14 @@ const TEST_SUITES = [
     id: 'goldband-loop:workflows',
     label: 'Goldband Loop workflow runtime tests',
     cwd: join(ROOT, 'goldband-loop'),
-    command: bunCmd,
+    command: bunCommand,
     args: ['run', 'test:workflows'],
   }),
   suite({
     id: 'goldband-loop:free',
     label: 'Goldband Loop free test suite',
     cwd: join(ROOT, 'goldband-loop'),
-    command: bunCmd,
+    command: bunCommand,
     args: ['run', 'test:free'],
   }),
 ];
@@ -252,13 +254,7 @@ function printSuiteList(suites) {
 function runSuite(item) {
   const started = performance.now();
   console.log(formatSuiteLine('RUN', item, `(${formatCommand(item)})`));
-  const result = spawnSync(item.command, item.args, {
-    cwd: item.cwd,
-    env: process.env,
-    stdio: 'inherit',
-    // Node only runs the npm.cmd shim through a shell.
-    shell: item.command === 'npm.cmd',
-  });
+  const result = runPackageCommand(item);
   if (result.error) console.error(`[test:repo] ${result.error.message}`);
   const durationMs = Math.round(performance.now() - started);
   const exitCode = result.status ?? 1;
@@ -310,13 +306,11 @@ function main() {
   return printFinalSummary(results);
 }
 
-if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
-  try {
-    process.exitCode = main();
-  } catch (error) {
-    console.error(
-      `[test:repo] ${error instanceof Error ? error.message : String(error)}`,
-    );
-    process.exitCode = 2;
-  }
+try {
+  process.exitCode = main();
+} catch (error) {
+  console.error(
+    `[test:repo] ${error instanceof Error ? error.message : String(error)}`,
+  );
+  process.exitCode = 2;
 }

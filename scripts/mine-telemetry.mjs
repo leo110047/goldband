@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 import {
   buildSummary,
   classifyTelemetry,
@@ -134,7 +133,7 @@ function runCli() {
   }
 }
 
-if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
+if (isEntryPoint(import.meta.url)) {
   runCli();
 }
 

@@ -7,6 +7,7 @@ import https from 'node:https';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const require = createRequire(import.meta.url);
 const {
@@ -389,7 +390,7 @@ async function main() {
   );
 }
 
-if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
+if (isEntryPoint(import.meta.url)) {
   main().catch((error) => {
     console.error(error && error.message ? error.message : String(error));
     process.exit(1);

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BOOTSTRAP_STEPS } from './bootstrap-repo-tests.mjs';
+import { npmCommand, runPackageCommand } from './lib/package-command.mjs';
 import {
   inspectRepoTestEnvironment,
   listLegacyHostSkillArtifacts,
@@ -32,15 +33,13 @@ assert.throws(
 );
 
 const root = path.resolve(import.meta.dirname, '..');
-// An entry point that does not recognise itself prints nothing and exits 0,
-// which reads as a full pass.
-const listed = spawnSync(
-  process.execPath,
-  [path.join(root, 'scripts', 'test-repo.mjs'), '--list'],
-  { encoding: 'utf8' },
+assertEntryPointsRun(root);
+assertEntryPointsRunThroughLink();
+assert.equal(
+  runPackageCommand({ command: npmCommand, args: ['--version'] }, 'pipe')
+    .status,
+  0,
 );
-assert.equal(listed.status, 0, listed.stderr);
-assert.match(listed.stdout, /^root:test-environment\t/m);
 
 const fixture = fs.mkdtempSync(
   path.join(os.tmpdir(), 'goldband-repo-test-env-'),
@@ -178,6 +177,36 @@ for (const workflow of [
   }
 }
 console.log('[OK] repository test environment contract verified');
+
+// An entry point that does not recognise itself prints nothing and exits 0,
+// which reads as a full pass.
+function assertEntryPointsRun(checkout) {
+  for (const [script, flag, expected] of [
+    ['test-repo.mjs', '--list', /^root:test-environment\t/m],
+    ['bootstrap-repo-tests.mjs', '--dry-run', /dry run complete/],
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      [path.join(checkout, 'scripts', script), flag],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, expected);
+  }
+}
+
+function assertEntryPointsRunThroughLink() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'goldband-link-'));
+  const link = path.join(directory, 'checkout');
+  fs.symlinkSync(root, link, 'junction');
+  try {
+    assertEntryPointsRun(link);
+  } finally {
+    // Remove the link itself; a recursive delete could reach the checkout.
+    fs.unlinkSync(link);
+    fs.rmdirSync(directory);
+  }
+}
 
 function writePackageFixture(root) {
   fs.mkdirSync(path.join(root, 'goldband-loop'), { recursive: true });

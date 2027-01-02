@@ -2,6 +2,12 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
+import {
+  bunCommand,
+  npmCommand,
+  runPackageCommand,
+} from './lib/package-command.mjs';
 import {
   listLegacyHostSkillArtifacts,
   minimumBunVersion,
@@ -10,8 +16,6 @@ import {
 } from './lib/repo-test-environment.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const bunCommand = process.platform === 'win32' ? 'bun.exe' : 'bun';
 
 export const BOOTSTRAP_STEPS = [
   {
@@ -83,19 +87,14 @@ function assertSupportedBun() {
 
 function runStep(step) {
   console.log(`[bootstrap:test] installing ${step.label}`);
-  const result = spawnSync(step.command, step.args, {
-    cwd: step.cwd,
-    env: process.env,
-    stdio: 'inherit',
-  });
+  const result = runPackageCommand(step);
   if (result.status !== 0) {
-    throw new Error(
-      `${step.label} install failed with exit code ${result.status ?? 1}`,
-    );
+    const cause = result.error?.message ?? `exit code ${result.status ?? 1}`;
+    throw new Error(`${step.label} install failed: ${cause}`);
   }
 }
 
-if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
+if (isEntryPoint(import.meta.url)) {
   try {
     main();
   } catch (error) {
