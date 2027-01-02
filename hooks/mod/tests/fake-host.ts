@@ -12,11 +12,15 @@ declare global {
   }
 }
 
-// This file sits at <plugin root>/hooks/mod/tests/.
-export const PLUGIN_ROOT = new URL(
-  '../../..',
-  import.meta.url,
-).pathname.replace(/\/$/, '');
+// This file sits at <plugin root>/hooks/mod/tests/. A file URL names a Windows
+// path as `/C:/…`; the host names the plugin root as `C:\…`.
+const rootUrlPath = new URL('../../..', import.meta.url).pathname.replace(
+  /\/$/,
+  '',
+);
+export const PLUGIN_ROOT = /^\/[A-Za-z]:\//.test(rootUrlPath)
+  ? rootUrlPath.slice(1).replaceAll('/', '\\')
+  : rootUrlPath;
 export const PLUGIN_HELPER = `${PLUGIN_ROOT}/commands/scripts/set-goldband-language.sh`;
 export const DATA_DIR = `${HOME}/.claude/plugins/data/goldband-goldband`;
 export const PLUGIN_LIST = JSON.stringify([
@@ -76,8 +80,12 @@ export function fakeHost(on: On): Fake {
   on('turn.complete', (_, e) => ({ text: e.answer }));
   on('classic.SessionStart', () => ({}));
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }));
+  // The host resolves a path before it asks, which on Windows rewrites the
+  // separators the mod wrote.
+  const separators = (value: string) => value.replaceAll('\\', '/');
   on('fs.exists', (_, e) => ({
-    value: fake.hasPluginHelper && e.path === PLUGIN_HELPER,
+    value:
+      fake.hasPluginHelper && separators(e.path) === separators(PLUGIN_HELPER),
   }));
   on('ui.log', () => ({ value: undefined }));
   on('ui.status', (_, e) => {

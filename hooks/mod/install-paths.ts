@@ -80,6 +80,14 @@ async function pluginId($: EngineInterface): Promise<string> {
   return [...ids][0] as string;
 }
 
+// Claude Code gives its hooks a Windows directory spelled with forward
+// slashes, so a drive-letter path is spelled the same way here.
+function hostSpelling(directory: string): string {
+  return /^[A-Za-z]:[\\/]/.test(directory)
+    ? directory.replaceAll('\\', '/')
+    : directory;
+}
+
 let pluginDataDir: Promise<string> | undefined;
 
 /**
@@ -91,7 +99,7 @@ export function resolvePluginDataDir($: EngineInterface): Promise<string> {
   if (pluginDataDir) return pluginDataDir;
   const lookup = (async () => {
     const id = (await pluginId($)).replace(/[^A-Za-z0-9_-]/g, '-');
-    return `${await configDir($)}/plugins/data/${id}`;
+    return `${hostSpelling(await configDir($))}/plugins/data/${id}`;
   })();
   pluginDataDir = lookup;
   lookup.catch((error) => {
