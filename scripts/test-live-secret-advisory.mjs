@@ -50,7 +50,12 @@ function testShellSecret() {
       script,
       `printf 'token=%s\\n' "$(printf 'gh%s' 'p_${'A'.repeat(36)}')" > fixtures/env.txt\n`,
     );
-    const context = runShellTool(host, dir, `bash ${script}`, `${host}-secret`);
+    const context = runShellTool(
+      host,
+      dir,
+      `bash '${script}'`,
+      `${host}-secret`,
+    );
     assert.match(context, /\[secret-scan\] fixtures\/env\.txt/);
     assert.match(context, /potential secret is already on disk/);
   }
@@ -69,7 +74,7 @@ function testExcludedPathSecret() {
       const context = runShellTool(
         host,
         repo,
-        `bash ${script}`,
+        `bash '${script}'`,
         `${host}-${dir}`,
       );
       assert.match(context, new RegExp(`\\[secret-scan\\] ${dir}/env\\.txt`));

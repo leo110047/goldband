@@ -9,6 +9,11 @@ import path from 'node:path';
 const repoRoot = process.cwd();
 const preCommitHook = path.join(repoRoot, 'git-hooks', 'pre-commit');
 const MANAGED_MARKER = 'goldband-managed-worktree.json';
+// A hook that runs this test exports its own GIT_INDEX_FILE, which would
+// redirect every Git command in the fixture repositories.
+const fixtureEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+);
 
 const tests = [
   [
@@ -103,7 +108,7 @@ function writeLoggingHook(hooksDir, log) {
 function runPreCommit(cwd, repoDir) {
   const gate = path.join(repoDir, 'goldband-gate.mjs');
   fs.writeFileSync(gate, '');
-  const env = { ...process.env, GOLDBAND_STYLE_GATE_SCRIPT: gate };
+  const env = { ...fixtureEnv, GOLDBAND_STYLE_GATE_SCRIPT: gate };
   delete env.GOLDBAND_PROJECT_HOOK_RUNNING;
   delete env.GOLDBAND_STYLE_GATE;
   return spawnSync(bash(), [preCommitHook], { cwd, encoding: 'utf8', env });
@@ -120,7 +125,11 @@ function bash() {
 }
 
 function git(cwd, args) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const result = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: fixtureEnv,
+  });
   assertEqual(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`);
 }
 

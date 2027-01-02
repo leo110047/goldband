@@ -10,7 +10,25 @@ import path from 'node:path';
 const repoRoot = process.cwd();
 // Assembled at runtime so secret scanners do not flag this file.
 export const AWS_KEY = ['AKIA', 'Z7XQ4MLP', 'W2RT6YVB'].join('');
-export const NO_GITLEAKS_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+const windows = process.platform === 'win32';
+// Node cannot start `/bin/sh` on Windows, and a replaced PATH hides Git's `sh`
+// from it, so the shell is named by its Windows path there.
+const shellBin = windows
+  ? shellOutput('cygpath -w "$(command -v sh)"')
+  : '/bin/sh';
+// `bash` for a run whose PATH is replaced.
+export const bashBin = windows
+  ? shellOutput('cygpath -w "$(command -v bash)"')
+  : 'bash';
+// The system tools without gitleaks. Git for Windows keeps `git` outside
+// `/usr/bin`; its shell reads a PATH written in its own form unchanged.
+export const NO_GITLEAKS_PATH = windows
+  ? `${shellOutput('dirname "$(command -v git)"')}:/usr/bin:/bin`
+  : '/usr/bin:/bin:/usr/sbin:/sbin';
+
+function shellOutput(script) {
+  return spawnSync('sh', ['-c', script], { encoding: 'utf8' }).stdout.trim();
+}
 
 let fixture = null;
 
@@ -108,7 +126,7 @@ export function push(repo, args, extraEnv = {}, firstArgsAreGlobal = false) {
     ? `git ${args.slice(0, 2).map(shellQuote).join(' ')} push ${args.slice(2).map(shellQuote).join(' ')}`
     : `git push ${args.map(shellQuote).join(' ')}`;
   return run(
-    '/bin/sh',
+    shellBin,
     // POSIX `.` passes no arguments; the sourced file reads the caller's $1.
     [
       '-c',

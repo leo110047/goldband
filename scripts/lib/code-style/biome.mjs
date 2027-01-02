@@ -196,20 +196,28 @@ function formatDiagnostic({ file, line, column, category, message }) {
   return `${file}${position} ${category}: ${text}`;
 }
 
+// Node cannot spawn a `.cmd` shim without a shell, so Windows resolves the
+// native binary that the shim starts.
 function resolveBiomeBinary() {
-  const local = path.join(
-    repoRoot,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'biome.cmd' : 'biome',
-  );
+  const windows = process.platform === 'win32';
+  const local = windows
+    ? path.join(
+        repoRoot,
+        'node_modules',
+        '@biomejs',
+        `cli-win32-${process.arch}`,
+        'biome.exe',
+      )
+    : path.join(repoRoot, 'node_modules', '.bin', 'biome');
   if (fs.existsSync(local)) return local;
-  const which = run(
-    process.platform === 'win32' ? 'where' : 'which',
-    ['biome'],
-    { cwd: repoRoot },
-  );
-  const candidate =
-    which.status === 0 ? which.stdout.split(/\r?\n/).find(Boolean) : null;
-  return candidate ? candidate.trim() : null;
+  const which = run(windows ? 'where' : 'which', ['biome'], { cwd: repoRoot });
+  if (which.status !== 0) return null;
+  const candidates = which.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const candidate = windows
+    ? candidates.find((line) => /\.exe$/i.test(line))
+    : candidates[0];
+  return candidate ?? null;
 }

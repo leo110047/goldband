@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { makeFakeExecutable, prependFakeBin } from './lib/fake-executable.mjs';
 
 const repoRoot = process.cwd();
 const checker = path.join(repoRoot, 'scripts', 'check-code-style.mjs');
@@ -377,7 +378,7 @@ function failingDiffPath(dir) {
 
 // A `git` shim that fails only the invocations given the argument `failArg`.
 function failingGitPath(dir, failArg) {
-  const realGit = run('/bin/sh', ['-c', 'command -v git']).stdout.trim();
+  const realGit = run('bash', ['-c', 'command -v git']).stdout.trim();
   const binDir = path.join(dir, '.shim-bin');
   fs.mkdirSync(binDir);
   fs.writeFileSync(
@@ -394,8 +395,8 @@ function failingGitPath(dir, failArg) {
       '',
     ].join('\n'),
   );
-  fs.chmodSync(path.join(binDir, 'git'), 0o755);
-  return `${binDir}${path.delimiter}${process.env.PATH}`;
+  makeFakeExecutable(path.join(binDir, 'git'));
+  return prependFakeBin(binDir, process.env.PATH);
 }
 
 function checkStyle(cwd, env = {}) {

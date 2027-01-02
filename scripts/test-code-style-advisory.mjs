@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { makeFakeExecutable } from './lib/fake-executable.mjs';
 
 const checker = path.join(process.cwd(), 'scripts', 'check-code-style.mjs');
 // Assembled at runtime so the style gate's keyword scan ignores this source.
@@ -112,12 +113,14 @@ function checkFiles(cwd, files, format, env = {}) {
 }
 
 function biomeRepo() {
-  const biome = path.join(process.cwd(), 'node_modules', '.bin', 'biome');
+  const modules = path.join(process.cwd(), 'node_modules');
+  const biome = path.join(modules, '.bin', 'biome');
   if (!fs.existsSync(biome)) throw new Error(`Biome is required: ${biome}`);
   const dir = createRepo();
   fs.writeFileSync(path.join(dir, 'biome.json'), '{}\n');
-  fs.mkdirSync(path.join(dir, 'node_modules', '.bin'), { recursive: true });
-  fs.symlinkSync(biome, path.join(dir, 'node_modules', '.bin', 'biome'));
+  // The whole directory is linked: Windows resolves Biome's native binary
+  // beside `.bin`, and a junction needs no symlink privilege there.
+  fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   fs.writeFileSync(
     path.join(dir, 'app.js'),
     `const   unused = "${FAKE_TOKEN}"\nconst   other = "source-marker-${'q'.repeat(8)}"\n`,
@@ -170,22 +173,38 @@ function fakeBiomeRepo(report, plainExit = 1) {
   const dir = createRepo();
   fs.writeFileSync(path.join(dir, 'biome.json'), '{}\n');
   fs.writeFileSync(path.join(dir, 'app.js'), 'const value = 1;\n');
-  const bin = path.join(dir, 'node_modules', '.bin');
-  fs.mkdirSync(bin, { recursive: true });
+  const biome = localBiomePath(dir);
+  // The shell reads forward slashes on every platform.
+  const root = dir.split(path.sep).join('/');
+  fs.mkdirSync(path.dirname(biome), { recursive: true });
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report));
   fs.writeFileSync(
-    path.join(bin, 'biome'),
+    biome,
     [
       '#!/bin/sh',
-      'echo "$*" >> "$(dirname "$0")/../../biome-args.log"',
-      'case "$*" in *--reporter=json*) cat "$(dirname "$0")/../../report.json"; exit 1;; esac',
+      `echo "$*" >> "${root}/biome-args.log"`,
+      `case "$*" in *--reporter=json*) cat "${root}/report.json"; exit 1;; esac`,
       'echo "human output"',
       `exit ${plainExit}`,
       '',
     ].join('\n'),
-    { mode: 0o755 },
   );
+  makeFakeExecutable(biome);
   return dir;
+}
+
+// Where the checker looks for a repository's own Biome: Windows resolves the
+// native binary, whose launcher `makeFakeExecutable` writes beside the script.
+function localBiomePath(dir) {
+  return process.platform === 'win32'
+    ? path.join(
+        dir,
+        'node_modules',
+        '@biomejs',
+        `cli-win32-${process.arch}`,
+        'biome',
+      )
+    : path.join(dir, 'node_modules', '.bin', 'biome');
 }
 
 function testBiomeV1Shape() {

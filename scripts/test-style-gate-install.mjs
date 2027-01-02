@@ -70,12 +70,7 @@ function testMaterializedInstall() {
   const result = installStyleGate(fixture);
   assertEqual(result.status, 0, result.stdout + result.stderr);
 
-  const installedHooks = path.join(
-    fixture.home,
-    '.config',
-    'goldband',
-    'git-hooks',
-  );
+  const installedHooks = hooksDir(fixture.home);
   assertEqual(globalHooksPath(fixture.home), installedHooks);
   assertFile(path.join(installedHooks, 'pre-commit'));
   assertFile(path.join(installedHooks, 'commit-msg'));
@@ -83,7 +78,7 @@ function testMaterializedInstall() {
   const ownershipRecord = fs
     .readFileSync(path.join(installedHooks, '.goldband-source'), 'utf8')
     .split('\n');
-  assertEqual(ownershipRecord[0], fixture.root);
+  assertEqual(ownershipRecord[0], shellPwd(fixture.root));
   assertIncludes(ownershipRecord.join('\n'), 'file\tpre-commit\t');
   assertIncludes(ownershipRecord.join('\n'), 'file\tcommit-msg\t');
   assertIncludes(ownershipRecord.join('\n'), 'file\tlib/project-hook.sh\t');
@@ -99,13 +94,10 @@ function testMaterializedInstall() {
     );
     assertIncludes(ownershipRecord.join('\n'), `file\t${file}\t`);
   }
+  assertEqual(isExecutable(path.join(installedHooks, 'pre-push')), true);
   assertEqual(
-    fs.statSync(path.join(installedHooks, 'pre-push')).mode & 0o111,
-    0o111,
-  );
-  assertEqual(
-    fs.statSync(path.join(installedHooks, 'lib', 'gitleaks.toml')).mode & 0o111,
-    0,
+    isExecutable(path.join(installedHooks, 'lib', 'gitleaks.toml')),
+    false,
   );
   assertIncludes(result.stdout, 'gitleaks');
   assertIncludes(
@@ -136,20 +128,11 @@ function testLegacySourcePathMigration() {
 
   const result = installStyleGate(fixture);
   assertEqual(result.status, 0, result.stdout + result.stderr);
-  assertEqual(
-    globalHooksPath(fixture.home),
-    path.join(fixture.home, '.config', 'goldband', 'git-hooks'),
-  );
+  assertEqual(globalHooksPath(fixture.home), hooksDir(fixture.home));
   assertIncludes(result.stdout, '遷移');
   assertEqual(
     fs.readFileSync(
-      path.join(
-        fixture.home,
-        '.config',
-        'goldband',
-        'git-hooks',
-        'post-checkout.local',
-      ),
+      path.join(hooksDir(fixture.home), 'post-checkout.local'),
       'utf8',
     ),
     fs.readFileSync(legacyLfsHook, 'utf8'),
@@ -161,12 +144,7 @@ function testUninstallPreservesForeignHooks() {
   const install = installStyleGate(fixture);
   assertEqual(install.status, 0, install.stdout + install.stderr);
 
-  const installedHooks = path.join(
-    fixture.home,
-    '.config',
-    'goldband',
-    'git-hooks',
-  );
+  const installedHooks = hooksDir(fixture.home);
   const foreignHook = path.join(installedHooks, 'pre-push');
   fs.writeFileSync(foreignHook, '#!/bin/sh\ngit lfs pre-push "$@"\n');
   fs.chmodSync(foreignHook, 0o755);
@@ -191,12 +169,7 @@ function testUninstallAfterHooksPathChanges() {
   const install = installStyleGate(fixture);
   assertEqual(install.status, 0, install.stdout + install.stderr);
 
-  const installedHooks = path.join(
-    fixture.home,
-    '.config',
-    'goldband',
-    'git-hooks',
-  );
+  const installedHooks = hooksDir(fixture.home);
   const foreignHook = path.join(installedHooks, 'pre-push');
   const replacementHooks = path.join(fixture.home, 'replacement-hooks');
   fs.writeFileSync(foreignHook, '#!/bin/sh\ngit lfs pre-push "$@"\n');
@@ -225,12 +198,7 @@ function testUninstallAfterSourceMoves() {
   const install = installStyleGate(fixture);
   assertEqual(install.status, 0, install.stdout + install.stderr);
 
-  const installedHooks = path.join(
-    fixture.home,
-    '.config',
-    'goldband',
-    'git-hooks',
-  );
+  const installedHooks = hooksDir(fixture.home);
   const foreignHook = path.join(installedHooks, 'pre-push');
   const movedRoot = `${fixture.root}-moved`;
   fs.writeFileSync(foreignHook, '#!/bin/sh\ngit lfs pre-push "$@"\n');
@@ -256,12 +224,7 @@ function testUninstallPreservesModifiedManagedHook() {
   const install = installStyleGate(fixture);
   assertEqual(install.status, 0, install.stdout + install.stderr);
 
-  const installedHooks = path.join(
-    fixture.home,
-    '.config',
-    'goldband',
-    'git-hooks',
-  );
+  const installedHooks = hooksDir(fixture.home);
   const modifiedHook = path.join(installedHooks, 'pre-commit');
   fs.appendFileSync(modifiedHook, '\n# locally modified\n');
 
@@ -362,11 +325,15 @@ function testChainedStdin() {
     `sed 's/^/project /' >> "${log}"`,
   );
 
-  const result = run(path.join(installedHooks, 'pre-push'), ['origin', 'url'], {
-    cwd: repo,
-    env: fixtureEnv(fixture.home),
-    input: `${DELETION_LINE}\n`,
-  });
+  const result = runHook(
+    path.join(installedHooks, 'pre-push'),
+    ['origin', 'url'],
+    {
+      cwd: repo,
+      env: fixtureEnv(fixture.home),
+      input: `${DELETION_LINE}\n`,
+    },
+  );
   assertEqual(result.status, 0, result.stdout + result.stderr);
   assertEqual(
     fs.readFileSync(log, 'utf8'),
@@ -390,7 +357,7 @@ function testGlobalHooksPathIsNotRepositoryHooks() {
   // A second copy runs while global core.hooksPath names the installed one.
   const otherHooks = path.join(fixture.home, 'other-hooks');
   fs.cpSync(hooksDir(fixture.home), otherHooks, { recursive: true });
-  const result = run(path.join(otherHooks, 'post-commit'), [], env);
+  const result = runHook(path.join(otherHooks, 'post-commit'), [], env);
   assertEqual(result.status, 0, result.stdout + result.stderr);
   assertEqual(fs.readFileSync(log, 'utf8'), 'default-post-commit\n');
 }
@@ -427,11 +394,15 @@ function testFailingChainedHookStops() {
     `echo project-pre-push >> "${log}"`,
   );
 
-  const push = run(path.join(installedHooks, 'pre-push'), ['origin', 'url'], {
-    cwd: repo,
-    env: fixtureEnv(fixture.home),
-    input: `${DELETION_LINE}\n`,
-  });
+  const push = runHook(
+    path.join(installedHooks, 'pre-push'),
+    ['origin', 'url'],
+    {
+      cwd: repo,
+      env: fixtureEnv(fixture.home),
+      input: `${DELETION_LINE}\n`,
+    },
+  );
   assertEqual(push.status, 3, push.stdout + push.stderr);
   assertEqual(fs.existsSync(log), false);
 
@@ -542,8 +513,10 @@ function writeHook(dir, name, body) {
   fs.chmodSync(file, 0o755);
 }
 
+// Spelled as the installer spells it: the shell joins with `/` on every
+// platform, and the tests compare against what the installer wrote.
 function hooksDir(home) {
-  return path.join(home, '.config', 'goldband', 'git-hooks');
+  return `${fixtureEnv(home).XDG_CONFIG_HOME}/goldband/git-hooks`;
 }
 
 function readText(dir, name) {
@@ -584,6 +557,22 @@ function installStyleGate(fixture) {
   });
 }
 
+// NTFS keeps no permission bits, so on Windows the shell that runs the hooks
+// answers whether it would execute the file.
+function isExecutable(file) {
+  if (process.platform !== 'win32') {
+    return (fs.statSync(file).mode & 0o111) === 0o111;
+  }
+  return run('bash', ['-c', '[ -x "$1" ]', 'bash', file]).status === 0;
+}
+
+// The installer records its own `pwd`; Git Bash on Windows spells that
+// `/tmp/…` or `/c/…`.
+function shellPwd(directory) {
+  if (process.platform !== 'win32') return directory;
+  return run('bash', ['-c', 'cd "$1" && pwd', 'bash', directory]).stdout.trim();
+}
+
 function globalHooksPath(home) {
   return run('git', ['config', '--global', '--get', 'core.hooksPath'], {
     env: fixtureEnv(home),
@@ -602,6 +591,14 @@ function fixtureEnv(home) {
     ZDOTDIR: home,
     XDG_CONFIG_HOME: path.join(home, '.config'),
   };
+}
+
+// Runs a hook as Git does: directly, or through `sh` on Windows, which cannot
+// execute a shebang script.
+function runHook(hook, args, options) {
+  return process.platform === 'win32'
+    ? run('sh', [hook, ...args], options)
+    : run(hook, args, options);
 }
 
 function run(command, args, options = {}) {

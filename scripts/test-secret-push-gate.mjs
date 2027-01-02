@@ -8,6 +8,7 @@ import {
   assertIncludes,
   assertPassed,
   baseEnv,
+  bashBin,
   commitFile,
   configureUser,
   createBare,
@@ -433,7 +434,8 @@ function testBypassLogged() {
   assertEqual(remoteHas(bare, 'refs/heads/main'), true);
   const entry = fs.readFileSync(log, 'utf8').trim().split('\t');
   assertEqual(entry.length, 3);
-  assertEqual(entry[1], fs.realpathSync(repo));
+  // Git names a Windows path with forward slashes.
+  assertEqual(path.resolve(entry[1]), fs.realpathSync(repo));
   assertEqual(entry[2], 'GOLDBAND_SECRET_GATE=0');
 }
 
@@ -580,7 +582,7 @@ function testForeignPrePushPreserved() {
 function testMissingGitleaksWarning() {
   const fixture = createInstallerFixture();
   const result = run(
-    'bash',
+    bashBin,
     [path.join(fixture.root, 'install.sh'), 'style-gate'],
     {
       cwd: fixture.root,
