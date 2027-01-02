@@ -857,7 +857,12 @@ create_internal_workflow_docs() {
   # workflow owner. Keep an explicit source pointer so bin/goldband can launch
   # the typed runtime without guessing or depending on symlink support.
   if ! same_dir_path "$runtime_root" "$SOURCE_GOLDBAND_DIR"; then
-    printf '%s\n' "$SOURCE_GOLDBAND_DIR" > "$runtime_root/.installed-source"
+    # bun and node read this pointer and cannot resolve a Git Bash path.
+    local source_pointer="$SOURCE_GOLDBAND_DIR"
+    if command -v cygpath >/dev/null 2>&1; then
+      source_pointer="$(cygpath -m "$SOURCE_GOLDBAND_DIR")"
+    fi
+    printf '%s\n' "$source_pointer" > "$runtime_root/.installed-source"
     materialize_work_map_runtime "$runtime_root"
   fi
 }

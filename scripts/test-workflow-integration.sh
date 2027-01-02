@@ -573,12 +573,17 @@ assert_contains "$STATUS_OUTPUT" "Goldband Loop Claude workflow profile: standar
 assert_contains "$STATUS_OUTPUT" "Goldband Loop Codex workflow profile: standard"
 assert_contains "$STATUS_OUTPUT" "Goldband Loop state dir (~/.goldband/projects)"
 CUSTOM_SOURCE="$ROOT_DIR/goldband-loop"
+# The marker holds the path form that bun and node resolve on Windows.
+CUSTOM_SOURCE_MARKER="$CUSTOM_SOURCE"
+if command -v cygpath >/dev/null 2>&1; then
+  CUSTOM_SOURCE_MARKER="$(cygpath -m "$CUSTOM_SOURCE")"
+fi
 for SOURCE_ENV in GOLDBAND_LOOP_DIR WORKFLOW_REPO_DIR; do
   CUSTOM_HOME="$TMP_ROOT/custom-loop-home-$SOURCE_ENV"
   env "$SOURCE_ENV=$CUSTOM_SOURCE" HOME="$CUSTOM_HOME" GOLDBAND_SKIP_BUILD=1 GOLDBAND_SKIP_GENERATE=1 GOLDBAND_SKIP_PLAYWRIGHT=1 GOLDBAND_REQUIRE_PLAYWRIGHT=0 GOLDBAND_SKIP_COREUTILS=1 "$TMP_ROOT/install.sh" workflow-codex >/tmp/goldband-loop-custom-source.log
   CUSTOM_STATUS_OUTPUT="$(HOME="$CUSTOM_HOME" "$TMP_ROOT/install.sh" status 2>&1 || true)"
   assert_not_contains "$CUSTOM_STATUS_OUTPUT" "workflow contract drift"
-  assert_contains "$(cat "$CUSTOM_HOME/.codex/skills/goldband/.installed-source")" "$CUSTOM_SOURCE"
+  assert_contains "$(cat "$CUSTOM_HOME/.codex/skills/goldband/.installed-source")" "$CUSTOM_SOURCE_MARKER"
 done
 printf 'same-version-stale-layout\n' > "$CUSTOM_HOME/.codex/skills/goldband/.installed-contract"
 STALE_STATUS_OUTPUT="$(HOME="$CUSTOM_HOME" "$TMP_ROOT/install.sh" status 2>&1 || true)"
