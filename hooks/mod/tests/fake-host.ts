@@ -32,6 +32,7 @@ export type Run = { argv: readonly string[]; env: Record<string, string> };
 
 type Fake = {
   sessionId: string;
+  configDir?: string;
   hasPluginHelper: boolean;
   refusesCommand: boolean;
   runs: Run[];
@@ -79,7 +80,10 @@ export function fakeHost(on: On): Fake {
   on('session.cwd', () => ({ value: '/work' }));
   on('turn.complete', (_, e) => ({ text: e.answer }));
   on('classic.SessionStart', () => ({}));
-  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }));
+  on('env.get', (_, e) => {
+    if (e.name === 'CLAUDE_CONFIG_DIR') return { value: fake.configDir };
+    return { value: e.name === 'HOME' ? HOME : undefined };
+  });
   // The host resolves a path before it asks, which on Windows rewrites the
   // separators the mod wrote.
   const separators = (value: string) => value.replaceAll('\\', '/');

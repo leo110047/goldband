@@ -70,6 +70,21 @@ test('the status script runs with the hooks data directory and session', async (
   expect(run?.env).toEqual({ CLAUDE_PLUGIN_DATA: DATA_DIR });
 });
 
+test('a Windows config directory is spelled with forward slashes', async ($, on) => {
+  const host = fakeHost(on);
+  host.configDir = 'C:\\Users\\tester\\.claude';
+  host.respond = withPluginList(() => ok(statusJson(IDLE)));
+
+  await $.session.start(sessionStart());
+  await host.waitForStatus(1);
+
+  const [run] = statusRuns(host.runs);
+  expect(run?.env).toEqual({
+    CLAUDE_PLUGIN_DATA:
+      'C:/Users/tester/.claude/plugins/data/goldband-goldband',
+  });
+});
+
 test('careful and freeze show after a main turn and clear when off', async ($, on) => {
   const host = fakeHost(on);
   let sources = IDLE;
