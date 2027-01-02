@@ -142,7 +142,7 @@ describe("trusted Codex workflow status", () => {
 			writeFileSync(rule, "# fixture\n");
 			writeFileSync(
 				pinnedCodex,
-				"#!/usr/bin/env bash\nprintf 'pinned\\n' >> \"$PINNED_LOG\"\nprintf '{\"decision\":\"allow\"}\\n'\n",
+				"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$PINNED_LOG\"\nprintf '{\"decision\":\"allow\"}\\n'\n",
 			);
 			writeFileSync(
 				poisonCodex,
@@ -204,7 +204,10 @@ describe("trusted Codex workflow status", () => {
 			const healthy = runStatus();
 			expect(healthy.status).toBe(0);
 			expect(healthy.stdout).toContain("[OK] trusted Codex workflow launcher");
-			expect(readFileSync(pinnedLog, "utf8").trim().split("\n")).toHaveLength(2);
+			const policyChecks = readFileSync(pinnedLog, "utf8").trim().split("\n");
+			expect(policyChecks).toHaveLength(2);
+			// Codex compares rule text, so the probe must spell the path as the rule does.
+			expect(policyChecks[1]).toEndWith(` -- ${reviewEntry} review code`);
 			expect(() => readFileSync(poisonLog, "utf8")).toThrow();
 			writeFileSync(brokenRouterFlag, "broken\n");
 			const brokenRouter = runStatus();

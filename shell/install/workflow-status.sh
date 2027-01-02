@@ -257,6 +257,11 @@ process.stdout.write(`${value.mode}\t${value.repository || ""}`);
     fi
 }
 codex_review_entrypoint_allows() {
-    local codex_path="$1" rule="$2" runtime_root="$3"
-    [ -x "$runtime_root/bin/goldband" ] && codex_workflow_policy_allows "$codex_path" "$rule" "$runtime_root/bin/goldband" review code
+    local codex_path="$1" rule="$2" entrypoint="$3/bin/goldband"
+    [ -x "$entrypoint" ] || return 1
+    # The rule names the entrypoint in native form, and Codex compares text.
+    if command -v cygpath >/dev/null 2>&1; then
+        entrypoint="$(cygpath -w "$entrypoint")"
+    fi
+    codex_workflow_policy_allows "$codex_path" "$rule" "$entrypoint" review code
 }
