@@ -220,7 +220,10 @@ function collectRetiredShipReferenceViolations(entryPath, entry, violations) {
   if (!entry.isFile()) {
     return;
   }
-  const relativePath = path.relative(ROOT_DIR, entryPath);
+  const relativePath = path
+    .relative(ROOT_DIR, entryPath)
+    .split(path.sep)
+    .join('/');
   if (isRetiredShipReferenceAllowlisted(relativePath)) {
     return;
   }
@@ -356,7 +359,8 @@ function walkSourceTree(rootDir, visit) {
 }
 
 function runGoldbandConfigInHome(tmpHome, args) {
-  return spawnSync(path.join(LOOP_DIR, 'bin', 'goldband-config'), args, {
+  const script = path.join(LOOP_DIR, 'bin', 'goldband-config');
+  return spawnSync('bash', [script, ...args], {
     env: { ...process.env, HOME: tmpHome },
     encoding: 'utf8',
   });
@@ -516,44 +520,33 @@ function assertInstalledRuntimeSupportFiles(...runtimeRoots) {
   }
 }
 
+// The installed CLIs are shell scripts, which Windows cannot execute directly.
+function runInstalledCli({ home, root = '.claude', name, args, env }) {
+  const cli = path.join(home, root, 'skills', 'goldband', 'bin', name);
+  return spawnSync('bash', [cli, ...args], {
+    cwd: home,
+    env: { ...process.env, HOME: home, ...env },
+    encoding: 'utf8',
+  });
+}
+
 function assertInstalledCrossReviewCliRuns(home) {
-  const result = spawnSync(
-    path.join(
-      home,
-      '.claude',
-      'skills',
-      'goldband',
-      'bin',
-      'goldband-cross-review',
-    ),
-    ['help'],
-    { encoding: 'utf8', env: { ...process.env, HOME: home } },
-  );
+  const result = runInstalledCli({
+    home,
+    name: 'goldband-cross-review',
+    args: ['help'],
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /goldband-cross-review start --plan/);
 }
 
 function assertInstalledKnowledgeCliRuns(home) {
-  const result = spawnSync(
-    path.join(
-      home,
-      '.claude',
-      'skills',
-      'goldband',
-      'bin',
-      'goldband-knowledge',
-    ),
-    ['search', '--domain', 'qa', '--query', 'fixture'],
-    {
-      cwd: home,
-      env: {
-        ...process.env,
-        HOME: home,
-        GOLDBAND_HOME: path.join(home, '.goldband'),
-      },
-      encoding: 'utf8',
-    },
-  );
+  const result = runInstalledCli({
+    home,
+    name: 'goldband-knowledge',
+    args: ['search', '--domain', 'qa', '--query', 'fixture'],
+    env: { GOLDBAND_HOME: path.join(home, '.goldband') },
+  });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /KNOWLEDGE:/);
 }
@@ -561,31 +554,22 @@ function assertInstalledKnowledgeCliRuns(home) {
 // Each host's retro CLI loads its full module graph from that host's
 // installed root and reports the absent session as blocked (exit 3).
 function assertInstalledRetroCliRuns(home) {
+  const session = '00000000-0000-4000-8000-000000000000';
   for (const [host, root, label] of [
     ['claude', '.claude', 'Claude'],
     ['codex', '.codex', 'Codex'],
   ]) {
-    const result = spawnSync(
-      path.join(home, root, 'skills', 'goldband', 'bin', 'goldband-retro'),
-      [
-        'evidence',
-        '--host',
-        host,
-        '--session',
-        '00000000-0000-4000-8000-000000000000',
-      ],
-      {
-        cwd: home,
-        env: {
-          ...process.env,
-          HOME: home,
-          CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
-          CODEX_HOME: path.join(home, '.codex'),
-          GOLDBAND_HOME: path.join(home, '.goldband'),
-        },
-        encoding: 'utf8',
+    const result = runInstalledCli({
+      home,
+      root,
+      name: 'goldband-retro',
+      args: ['evidence', '--host', host, '--session', session],
+      env: {
+        CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+        CODEX_HOME: path.join(home, '.codex'),
+        GOLDBAND_HOME: path.join(home, '.goldband'),
       },
-    );
+    });
     assert.equal(result.status, 3, result.stderr || result.stdout);
     assert.match(result.stdout, new RegExp(`${label} session not found`));
   }

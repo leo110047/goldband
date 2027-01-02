@@ -11,6 +11,9 @@ import {
   toml,
   write,
 } from './lib/config-install-fixture.mjs';
+import { makeFakeExecutable, prependFakeBin } from './lib/fake-executable.mjs';
+
+const windowsHost = process.platform === 'win32';
 
 // The template's output-dir placeholder resolves under the user's GOLDBAND_HOME,
 // so Playwright MCP never writes snapshots into the project directory, and the
@@ -21,7 +24,7 @@ function templateArgs(context) {
     '@playwright/mcp@0.0.83',
     '--isolated',
     '--allowed-origins=http://localhost:*;http://127.0.0.1:*',
-    `--output-dir=${context.env.GOLDBAND_HOME}/playwright-mcp`,
+    `--output-dir=${context.env.GOLDBAND_HOME.split(path.sep).join('/')}/playwright-mcp`,
     '--output-max-size=5242880',
   ];
 }
@@ -67,13 +70,17 @@ data.mcpServers = { ...data.mcpServers, [argv[split - 1]]: { command: argv[split
 fs.writeFileSync(file, JSON.stringify(data));
 `,
     );
-    fs.chmodSync(path.join(bin, 'claude'), 0o755);
+    makeFakeExecutable(path.join(bin, 'claude'));
   }
   const systemPath = (context.env.PATH ?? '')
     .split(path.delimiter)
-    .filter((dir) => !fs.existsSync(path.join(dir, 'claude')))
+    .filter((dir) =>
+      ['claude', 'claude.exe', 'claude.cmd'].every(
+        (name) => !fs.existsSync(path.join(dir, name)),
+      ),
+    )
     .join(path.delimiter);
-  context.env.PATH = `${bin}${path.delimiter}${systemPath}`;
+  context.env.PATH = prependFakeBin(bin, systemPath);
   context.codexConfig = path.join(context.home, '.codex/config.toml');
   context.claudeConfig = path.join(context.home, '.claude.json');
   return context;
@@ -113,6 +120,7 @@ function testFreshInstall() {
     'user',
     'playwright',
     '--',
+    ...(windowsHost ? ['cmd', '/c'] : []),
     'npx',
     ...templateArgs(context),
   ]);
@@ -125,8 +133,8 @@ function testFreshInstall() {
   );
   const parsed = toml(context, context.codexConfig);
   assert.deepEqual(parsed.mcp_servers.playwright, {
-    command: 'npx',
-    args: templateArgs(context),
+    command: windowsHost ? 'cmd' : 'npx',
+    args: [...(windowsHost ? ['/c', 'npx'] : []), ...templateArgs(context)],
   });
   assert.equal(parsed.projects['/x'].trust_level, 'trusted');
   assert.equal(fs.readFileSync(`${context.codexConfig}.bak`, 'utf8'), original);
@@ -178,10 +186,10 @@ function testOptOutAndMissingCli() {
   const noCli = setup('playwright-no-cli', { claudeCli: false });
   const noCliOutput = bash(noCli, 'install_playwright_mcp').stdout;
   assert.match(noCliOutput, /找不到 claude CLI/);
-  assert.deepEqual(
-    toml(noCli, noCli.codexConfig).mcp_servers.playwright.args,
-    templateArgs(noCli),
-  );
+  assert.deepEqual(toml(noCli, noCli.codexConfig).mcp_servers.playwright.args, [
+    ...(windowsHost ? ['/c', 'npx'] : []),
+    ...templateArgs(noCli),
+  ]);
   console.log(
     '[OK] Opt-out skips both hosts; a missing claude CLI still configures Codex',
   );

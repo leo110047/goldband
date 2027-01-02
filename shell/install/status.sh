@@ -349,7 +349,7 @@ for (const field of ["bunExecutable", "codexExecutable", "rulesResolverScript", 
 process.stdout.write([config.bunExecutable, config.codexExecutable, config.rulesResolverScript, config.rulesDirectory].join("\t"));
 ' "$trusted_config" 2>/dev/null || true)"
     IFS=$'\t' read -r config_bun codex_path rules_resolver rules_directory <<<"$config_values"
-    if [ ! -x "$bun_path" ] || [ "$config_bun" != "$bun_path" ] || [ ! -x "$codex_path" ] || [ ! -f "$launcher_path" ] || [ ! -f "$trusted_config" ] || [ ! -f "$rules_resolver" ] || [ ! -d "$rules_directory" ] || [ ! -f "$rules_directory/manifest.json" ] || [ "$marker_rule" != "$rule" ]; then
+    if [ ! -x "$bun_path" ] || [ "$config_bun" != "$bun_path" ] || [ ! -x "$codex_path" ] || [ ! -f "$launcher_path" ] || [ ! -f "$trusted_config" ] || [ ! -f "$rules_resolver" ] || [ ! -d "$rules_directory" ] || [ ! -f "$rules_directory/manifest.json" ] || ! paths_equivalent "$marker_rule" "$rule"; then
         echo -e "  ${RED}[stale]${NC} trusted Codex workflow launcher — marker target missing or inconsistent"
         echo "    建議: 重跑 ./install.sh workflow-codex。"
         GOLDBAND_STATUS_EXIT_CODE=2

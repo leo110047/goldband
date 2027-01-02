@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { installCodexReviewLauncher, renderCodexReviewRule } from "../scripts/install-codex-review-launcher.ts";
 import { inspectDistribution } from "../../scripts/lib/workflow-distribution-contract.mjs";
+import { makeFakeExecutable } from "../../scripts/lib/fake-executable.mjs";
 const sourceRoot = resolve(import.meta.dir, "..");
 const bunPath = process.execPath;
+// The installed entrypoint is a shell script, which Windows cannot execute directly.
+const entryCommand = (runtimeRoot: string) => [
+  ...(process.platform === "win32" ? [Bun.which("bash") ?? "bash"] : []), join(runtimeRoot, "bin", "goldband"),
+];
 
 describe("trusted workflow launcher", () => {
   test("rejects a trusted runtime inside the reviewed workspace", () => {
@@ -33,11 +38,13 @@ describe("trusted workflow launcher", () => {
         'fi',
         'printf \'%s\\n\' \'{"findings":[{"kind":"defect","file":"file.txt","line":1,"severity":"high","summary":"fixture concern","evidence":"observed code","failureScenario":"input triggers incorrect result","suggestedVerification":"exercise input","classification":"verified-failure","evidenceIds":["spoofed"]}]}\' > "$output"',
       ].join("\n"));
-      chmodSync(fakeCodex, 0o755);
+      makeFakeExecutable(fakeCodex);
       const runtimeRoot = join(fixture, "runtime");
       const ruleFile = join(fixture, "rules", "review.rules");
       const markerFile = join(fixture, "skill", ".workflow-launcher.json");
-      const options = {sourceRoot, runtimeRoot, ruleFile, markerFile, bunPath, codexPath: fakeCodex};
+      const options = {sourceRoot, runtimeRoot, ruleFile, markerFile, bunPath,
+        codexPath: process.platform === "win32" ? `${fakeCodex}.exe` : fakeCodex};
+      const [entry, ...entryArgs] = entryCommand(runtimeRoot);
       const marker = installCodexReviewLauncher(options);
       for (const file of ["bin/goldband", "workflows/run.ts", "review/shared-rubric.md"]) {
         expect(existsSync(join(runtimeRoot, file))).toBe(true);
@@ -62,12 +69,12 @@ describe("trusted workflow launcher", () => {
       expect(spawnSync("git", ["init", "-q"], {cwd: repo}).status).toBe(0);
       writeFileSync(join(repo, "file.txt"), "candidate\n");
       const poisonBin = join(fixture, "poison"); mkdirSync(poisonBin);
-      writeFileSync(join(poisonBin, "codex"), "#!/bin/sh\nexit 97\n"); chmodSync(join(poisonBin, "codex"), 0o755);
+      writeFileSync(join(poisonBin, "codex"), "#!/bin/sh\nexit 97\n"); makeFakeExecutable(join(poisonBin, "codex"));
       const state = join(fixture, "state");
       for (let i = 0; i < 2; i++) {
-        const run = spawnSync(join(runtimeRoot, "bin", "goldband"), ["review", "code"], {
+        const run = spawnSync(entry!, [...entryArgs, "review", "code"], {
           cwd: repo, encoding: "utf8", env: {...process.env, HOME: fixture, GOLDBAND_HOME: state,
-            GOLDBAND_TEST_CALLS: join(fixture, "calls"), PATH: `${poisonBin}:${process.env.PATH}`},
+            GOLDBAND_TEST_CALLS: join(fixture, "calls"), PATH: `${poisonBin}${delimiter}${process.env.PATH}`},
         });
         expect(run.status, run.stderr).toBe(0);
         expect(run.stdout).toContain("fixture concern");
@@ -88,7 +95,7 @@ describe("trusted workflow launcher", () => {
       const release = join(fixture, "release");
       const env = {...process.env, HOME: fixture, GOLDBAND_HOME: state,
         GOLDBAND_TEST_CALLS: join(fixture, "calls"), GOLDBAND_TEST_RELEASE: release};
-      const active = Bun.spawn([join(runtimeRoot, "bin", "goldband"), "review", "code"], {
+      const active = Bun.spawn([entry!, ...entryArgs, "review", "code"], {
         cwd: repo, env, stdout: "pipe", stderr: "pipe",
       });
       try {
@@ -97,7 +104,7 @@ describe("trusted workflow launcher", () => {
           await Bun.sleep(25);
         }
         expect(readFileSync(join(fixture, "calls"), "utf8").trim().split("\n")).toHaveLength(3);
-        const duplicate = spawnSync(join(runtimeRoot, "bin", "goldband"), ["review", "code"], {
+        const duplicate = spawnSync(entry!, [...entryArgs, "review", "code"], {
           cwd: repo, env, encoding: "utf8", timeout: 2_000,
         });
         expect(duplicate.status, duplicate.stderr).toBe(1);

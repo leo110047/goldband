@@ -6,16 +6,18 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import {
 	workflowSourceInputManifest,
 	writeDistributionManifest,
 } from "../../scripts/lib/workflow-distribution-contract.mjs";
 
+const commonScript = resolve(import.meta.dir, "../..", "shell/install/common.sh");
 const statusScript = resolve(import.meta.dir, "../..", "shell/install/status.sh");
 const workflowScript = resolve(import.meta.dir, "../..", "shell/install/workflow.sh");
 const workflowStatusScript = resolve(import.meta.dir, "../..", "shell/install/workflow-status.sh");
@@ -34,6 +36,29 @@ describe("trusted Codex workflow status", () => {
 			writeFileSync(input, "export const version = 2;\n");
 			const after = workflowSourceInputManifest(sourceRoot, ["goldband-loop/runtime.ts"]);
 			expect(after.digest).not.toBe(before.digest);
+		} finally {
+			rmSync(fixture, { recursive: true, force: true });
+		}
+	});
+
+	test("reads a side artifact only through the path that names it", () => {
+		const fixture = mkdtempSync(join(tmpdir(), "goldband-side-artifact-"));
+		try {
+			const runtimeRoot = join(fixture, "runtime");
+			mkdirSync(runtimeRoot);
+			const rule = join(fixture, "goldband-workflows.rules");
+			const link = join(fixture, "linked.rules");
+			writeFileSync(rule, "# fixture\n");
+			symlinkSync(rule, link);
+			const manifest = writeDistributionManifest(runtimeRoot, loopRoot, [
+				{ role: "codex-execpolicy-rule", path: rule },
+			]);
+			expect(manifest.sideArtifacts[0].size).toBe("# fixture\n".length);
+			expect(() =>
+				writeDistributionManifest(runtimeRoot, loopRoot, [
+					{ role: "codex-execpolicy-rule", path: link },
+				]),
+			).toThrow();
 		} finally {
 			rmSync(fixture, { recursive: true, force: true });
 		}
@@ -155,19 +180,20 @@ describe("trusted Codex workflow status", () => {
 				"bash",
 				[
 					"-c",
-					'REPO_DIR="$4"; source "$1"; source "$2"; source "$3"; RED=""; GREEN=""; YELLOW=""; NC=""; GOLDBAND_STATUS_EXIT_CODE=0; show_codex_workflow_launcher_status',
+					'REPO_DIR="$4"; source "$5"; source "$1"; source "$2"; source "$3"; RED=""; GREEN=""; YELLOW=""; NC=""; GOLDBAND_STATUS_EXIT_CODE=0; show_codex_workflow_launcher_status',
 					"status-test",
 					workflowScript,
 					workflowStatusScript,
 					statusScript,
 					repoRoot,
+					commonScript,
 				],
 				{
 					encoding: "utf8",
 					env: {
 						...process.env,
 						HOME: home,
-						PATH: `${poisonBin}:${process.env.PATH ?? ""}`,
+						PATH: `${poisonBin}${delimiter}${process.env.PATH ?? ""}`,
 						PINNED_LOG: pinnedLog,
 						POISON_LOG: poisonLog,
 						BROKEN_ROUTER_FLAG: brokenRouterFlag,

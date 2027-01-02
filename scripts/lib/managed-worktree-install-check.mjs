@@ -13,7 +13,8 @@ export function assertInstalledManagedWorktreeSurface(home) {
       'bin',
       'goldband',
     );
-    const result = spawnSync(binary, ['--help'], {
+    // The launcher is a shell script; Windows cannot execute it directly.
+    const result = spawnSync('bash', [binary, '--help'], {
       encoding: 'utf8',
       env: { ...process.env, HOME: home },
     });
@@ -25,10 +26,18 @@ export function assertInstalledManagedWorktreeSurface(home) {
     assert.match(result.stdout, /goldband worktree finish <name>/);
   }
 
-  const launcher = fs.readFileSync(
-    path.join(home, '.claude', 'shell', 'goldband-launchers.sh'),
-    'utf8',
+  const launcherFile = path.join(
+    home,
+    '.claude',
+    'shell',
+    'goldband-launchers.sh',
   );
+  // The workflow install leaves shell launchers out on a Windows host.
+  if (process.platform === 'win32') {
+    assert.equal(fs.existsSync(launcherFile), false);
+    return;
+  }
+  const launcher = fs.readFileSync(launcherFile, 'utf8');
   assert.match(launcher, /^goldband\(\) \{/m);
   assert.match(launcher, /\.codex\/goldband\/workflow-runtime\/bin\/goldband/);
   assert.match(launcher, /\.claude\/skills\/goldband\/bin\/goldband/);

@@ -258,6 +258,8 @@ function sideArtifactRecord(artifact) {
       `installed side artifact path is invalid: ${String(artifact.path)}`,
     );
   }
+  // Windows keeps neither an owner uid nor permission bits, so both are
+  // recorded as absent there.
   const expectedUid =
     typeof process.getuid === 'function' ? process.getuid() : null;
   const material =
@@ -265,7 +267,7 @@ function sideArtifactRecord(artifact) {
       ? readBoundedSideArtifact(artifact.path, artifact.role, expectedUid)
       : {
           bytes: Buffer.from(artifact.contents),
-          mode: artifact.mode ?? 0o600,
+          mode: expectedUid === null ? null : (artifact.mode ?? 0o600),
           uid: expectedUid,
         };
   const { bytes, mode, uid } = material;
@@ -282,12 +284,29 @@ function sideArtifactRecord(artifact) {
   };
 }
 
-function readBoundedSideArtifact(file, role, expectedUid) {
+// Opens the file the path itself names, never a link's target. A host without
+// O_NOFOLLOW (Windows) gets the same guarantee from identity: the path must
+// name a non-link before the open, and the descriptor must be that same file.
+function openSideArtifact(file, role) {
   const noFollow = fs.constants.O_NOFOLLOW;
-  if (typeof noFollow !== 'number') {
-    throw new Error('host does not support no-follow side artifact reads');
+  if (typeof noFollow === 'number') {
+    return fs.openSync(file, fs.constants.O_RDONLY | noFollow);
   }
-  const descriptor = fs.openSync(file, fs.constants.O_RDONLY | noFollow);
+  const named = fs.lstatSync(file, { bigint: true });
+  if (named.isSymbolicLink()) {
+    throw new Error(`installed side artifact is a link: ${role}`);
+  }
+  const descriptor = fs.openSync(file, fs.constants.O_RDONLY);
+  const opened = fs.fstatSync(descriptor, { bigint: true });
+  if (opened.dev !== named.dev || opened.ino !== named.ino) {
+    fs.closeSync(descriptor);
+    throw new Error(`installed side artifact changed while opening: ${role}`);
+  }
+  return descriptor;
+}
+
+function readBoundedSideArtifact(file, role, expectedUid) {
+  const descriptor = openSideArtifact(file, role);
   try {
     const stat = fs.fstatSync(descriptor);
     if (!stat.isFile() || stat.size > MAX_SIDE_ARTIFACT_BYTES) {
@@ -297,7 +316,7 @@ function readBoundedSideArtifact(file, role, expectedUid) {
     }
     return {
       bytes: fs.readFileSync(descriptor),
-      mode: stat.mode & 0o777,
+      mode: expectedUid === null ? null : stat.mode & 0o777,
       uid: expectedUid === null ? null : stat.uid,
     };
   } finally {
@@ -329,7 +348,9 @@ function collectEntries(root, relativeRoots, excluded = new Set()) {
 }
 
 function visit(root, absolute, excluded, entries) {
-  const relative = path.relative(root, absolute) || '.';
+  // Recorded with `/` on every platform, like the declared source inputs.
+  const relative =
+    path.relative(root, absolute).split(path.sep).join('/') || '.';
   if (excluded.has(relative) || excluded.has(path.basename(relative))) return;
   const stat = fs.lstatSync(absolute);
   if (stat.isSymbolicLink()) {

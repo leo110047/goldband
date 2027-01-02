@@ -6,13 +6,43 @@ import os from 'node:os';
 import path from 'node:path';
 
 const root = process.cwd();
+const windows = process.platform === 'win32';
+// Node cannot resolve `/bin/bash` on Windows, and a restricted PATH hides it.
+const bashBin = windows
+  ? spawnSync('bash', ['-c', 'cygpath -w "$(command -v bash)"'], {
+      encoding: 'utf8',
+    }).stdout.trim()
+  : '/bin/bash';
+
+// The installer runs in bash, so its REPO_DIR is a shell path, and that is the
+// form `readlink` reports a link target in.
+function shellPath(value) {
+  if (!windows) return value;
+  return spawnSync(bashBin, ['-c', 'cygpath -u "$1"', 'bash', value], {
+    encoding: 'utf8',
+  }).stdout.trim();
+}
+
+// Puts one tool in a restricted PATH directory. Windows programs do not load
+// their DLLs through a symlink in another directory, so there the entry is a
+// shell wrapper, which the bash under test runs like any other command.
+function linkTool(target, directory, name) {
+  const link = path.join(directory, name);
+  if (!windows) return fs.symlinkSync(target, link);
+  fs.writeFileSync(link, `#!/bin/sh\nexec '${target}' "$@"\n`);
+}
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'goldband-guidance-'));
 try {
   const claude = path.join(tmp, '.claude');
   fs.mkdirSync(claude);
   const config = JSON.parse(fs.readFileSync('hooks/hooks.json', 'utf8'));
+  // The placeholder sits inside JSON strings, so the path is escaped first: a
+  // Windows path carries backslashes.
   const expanded = JSON.parse(
-    JSON.stringify(config.hooks).replaceAll('${HOOKS_DIR}', `${claude}/hooks`),
+    JSON.stringify(config.hooks).replaceAll(
+      '${HOOKS_DIR}',
+      JSON.stringify(`${claude}/hooks`).slice(1, -1),
+    ),
   );
   const router = expanded.PreToolUse[0].hooks[0];
   const external = { type: 'command', command: 'echo user-hook' };
@@ -34,15 +64,21 @@ try {
       'bash',
       [
         '-c',
-        'source shell/install/profiles.sh; merge_claude_hooks_json "$1" "$2" "$3"',
+        'source shell/install/profiles.sh; merge_claude_hooks_json "$EXISTING_HOOKS" "$NEW_HOOKS" "$1"',
         'test',
-        JSON.stringify(value),
-        JSON.stringify(newHooks),
         mode,
       ],
       {
         cwd: root,
-        env: { ...process.env, REPO_DIR: root, CLAUDE_DIR: claude },
+        // JSON travels in the environment: Git Bash on Windows collapses the
+        // backslashes of a JSON argument it receives from Node.
+        env: {
+          ...process.env,
+          REPO_DIR: root,
+          CLAUDE_DIR: claude,
+          EXISTING_HOOKS: JSON.stringify(value),
+          NEW_HOOKS: JSON.stringify(newHooks),
+        },
         encoding: 'utf8',
       },
     );
@@ -80,12 +116,12 @@ try {
   // silently kept, by both the skipped-refresh cleanup and a hooks install.
   const nodeOnly = path.join(tmp, 'node-only-bin');
   fs.mkdirSync(nodeOnly);
-  fs.symlinkSync(process.execPath, path.join(nodeOnly, 'node'));
+  linkTool(process.execPath, nodeOnly, 'node');
   const settingsFile = path.join(claude, 'settings.json');
   function runSettings(settings, command, PATH = nodeOnly) {
     fs.writeFileSync(settingsFile, settings);
     return spawnSync(
-      '/bin/bash',
+      bashBin,
       [
         '-c',
         `source shell/install/common.sh; source shell/install/profiles.sh; ${command}`,
@@ -121,11 +157,11 @@ try {
   const jqOnlyBin = path.join(tmp, 'jq-only-bin');
   fs.mkdirSync(jqOnlyBin);
   for (const tool of ['jq', 'mktemp', 'cmp', 'cp', 'mv', 'rm']) {
-    const resolved = spawnSync('/bin/sh', ['-c', `command -v ${tool}`], {
+    const resolved = spawnSync(bashBin, ['-c', `command -v ${tool}`], {
       encoding: 'utf8',
     }).stdout.trim();
     assert.ok(resolved, `${tool} must be installed`);
-    fs.symlinkSync(resolved, path.join(jqOnlyBin, tool));
+    linkTool(resolved, jqOnlyBin, tool);
   }
   const jqOnly = runSettings(
     JSON.stringify({ hooks: existing }),
@@ -167,7 +203,7 @@ retire_claude_rule_autoload`,
       ],
       {
         cwd: root,
-        env: { ...process.env, REPO_DIR: root, CLAUDE_DIR: claude },
+        env: { ...process.env, REPO_DIR: shellPath(root), CLAUDE_DIR: claude },
         encoding: 'utf8',
       },
     );
@@ -202,7 +238,11 @@ retire_claude_rule_autoload`,
     ],
     {
       cwd: root,
-      env: { ...process.env, REPO_DIR: fixtureRepo, CLAUDE_DIR: claude },
+      env: {
+        ...process.env,
+        REPO_DIR: shellPath(fixtureRepo),
+        CLAUDE_DIR: claude,
+      },
       encoding: 'utf8',
     },
   );

@@ -23,14 +23,20 @@ export function assertInstalledWorkflowDistribution(home, loopDir) {
   ]);
   assert.equal(result.ok, true, result.detail ?? result.status);
   const entry = path.join(runtimeRoot, 'bin', 'goldband');
+  // The entrypoint is a shell script. NTFS keeps no permission bits and
+  // Windows cannot execute it directly, so there the shell answers both.
+  const windows = process.platform === 'win32';
   assert.ok(
-    fs.statSync(entry).mode & 0o111,
+    windows
+      ? spawnSync('bash', ['-c', '[ -x "$1" ]', 'bash', entry]).status === 0
+      : fs.statSync(entry).mode & 0o111,
     'installed review entrypoint must be executable',
   );
-  const help = spawnSync(entry, ['review', 'code', '--help'], {
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
+  const help = spawnSync(
+    windows ? 'bash' : entry,
+    [...(windows ? [entry] : []), 'review', 'code', '--help'],
+    { encoding: 'utf8', timeout: 10_000 },
+  );
   assert.equal(help.status, 0, `installed review help failed: ${help.stderr}`);
   assert.match(help.stdout, /host is inferred/);
   const dispatch = declaredDispatchContract(loopDir);

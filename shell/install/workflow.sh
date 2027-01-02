@@ -139,7 +139,8 @@ write_workflow_installed_contract() {
 
     [ -d "$runtime_root" ] && [ ! -L "$runtime_root" ] || return 0
     printf '%s\n' "$fingerprint" > "$runtime_root/.installed-contract"
-    printf '%s\n' "$repo_dir" > "$runtime_root/.installed-source"
+    # The marker is read by bun/node, which cannot resolve an MSYS path such as /c/Users/...
+    printf '%s\n' "$(normalize_path_for_compare "$repo_dir")" > "$runtime_root/.installed-source"
 }
 
 install_workflow_claude_command_selector() {
@@ -336,8 +337,9 @@ install_playwright_mcp_claude() {
     while IFS= read -r -d '' arg; do
         argv+=("$arg")
     done < <(playwright_mcp_helper argv)
+    # Git Bash would hand a native claude `cmd /c` as `cmd C:/`.
     if [ "${#argv[@]}" -gt 0 ] &&
-        (cd "$HOME" && claude mcp add --scope user playwright -- "${argv[@]}") >/dev/null 2>&1; then
+        (cd "$HOME" && MSYS2_ARG_CONV_EXCL='/c' claude mcp add --scope user playwright -- "${argv[@]}") >/dev/null 2>&1; then
         echo -e "  ${GREEN}[設定]${NC} ${label}（user scope）"
     else
         echo -e "  ${YELLOW}[失敗] $label — 請依 mcp/README.md 手動設定${NC}"
