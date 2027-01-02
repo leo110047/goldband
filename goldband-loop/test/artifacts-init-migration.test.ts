@@ -6,8 +6,9 @@ import { describe, expect, test, beforeEach } from 'bun:test';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
 
-const REPO_ROOT = new URL('..', import.meta.url).pathname;
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MIGRATION = join(REPO_ROOT, 'goldband-upgrade', 'migrations', 'v1.38.1.0.sh');
 
 function setupFakeHome(): string {

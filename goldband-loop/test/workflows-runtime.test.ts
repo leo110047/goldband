@@ -17,6 +17,11 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { defineWorkflow } from '../workflows/definition';
+import {
+  assertFakeOnPath,
+  makeFakeExecutable,
+  prependFakeBin,
+} from '../../scripts/lib/fake-executable.mjs';
 import { digest, evidencePath, stateRoot } from '../workflows/evidence';
 import { evaluateStopConditions, runWorkflowLoop } from '../workflows/loop';
 import {
@@ -497,7 +502,7 @@ describe('workflow runtime', () => {
     delete process.env.HOOK_ROUTER_MODE_STATE_FILE;
     process.env.CLAUDE_CODE_SESSION_ID = 'workflow-guard-test';
     process.env.GOLDBAND_DATA_DIR = tmpHome;
-    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.PATH = prependFakeBin(bin, process.env.PATH);
     const stateFile = join(
       tmpHome,
       'hook-router',
@@ -514,7 +519,8 @@ describe('workflow runtime', () => {
     };
     const fakeClaude = (script: string) => {
       writeFileSync(join(bin, 'claude'), `#!/bin/sh\n${script}\n`);
-      chmodSync(join(bin, 'claude'), 0o755);
+      makeFakeExecutable(join(bin, 'claude'));
+      assertFakeOnPath(join(bin, 'claude'));
     };
     const enabled = `printf '%s' '[{"id":"goldband@goldband","enabled":false},{"id":"goldband@goldband","enabled":true}]'`;
     const disabled = `printf '%s' '[{"id":"goldband@goldband","enabled":false}]'`;
@@ -1996,8 +2002,8 @@ describe('workflow runtime', () => {
         fakeGit,
         `#!/usr/bin/env bash\nif [ "\${1:-}" = "rev-parse" ] && [ "\${2:-}" = "--show-toplevel" ]; then printf '%s\\n' ${JSON.stringify(ROOT)}; exit 0; fi\nsleep 1\n`,
       );
-      chmodSync(fakeGit, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeGit);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
       const step = reviewSteps.find((item) => item.name === 'collect-diff');
 
       expect(() => step!.run({
@@ -2028,8 +2034,8 @@ describe('workflow runtime', () => {
         fakeGit,
         `#!/usr/bin/env bash\nif [ "\${1:-}" = "rev-parse" ] && [ "\${2:-}" = "--show-toplevel" ]; then printf '%s\\n' ${JSON.stringify(ROOT)}; exit 0; fi\nprintf '%s' "\${GIT_NO_LAZY_FETCH:-}" > ${JSON.stringify(sentinel)}\n`,
       );
-      chmodSync(fakeGit, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeGit);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
       const step = reviewSteps.find((item) => item.name === 'collect-diff');
 
       await step!.run({
@@ -2577,9 +2583,9 @@ describe('workflow runtime', () => {
         'printf \'%s\\n\' \'{"result":"{\\"findings\\":[]}","total_cost_usd":0.72,"usage":{"input_tokens":100,"output_tokens":20}}\'',
         '',
       ].join('\n'));
-      chmodSync(fakeCodex, 0o755);
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeCodex);
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
       const schema = { type: 'object' };
 
       const codex = await adapterFor('codex').runJson(
@@ -2625,8 +2631,8 @@ describe('workflow runtime', () => {
         'process.stdin.on("end", () => process.stdout.write(JSON.stringify({ result: "{\\"findings\\":[]}" })));',
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       const result = await adapterFor('claude').runJson(
         'review prompt',
@@ -2668,8 +2674,8 @@ describe('workflow runtime', () => {
         'process.stdout.write(JSON.stringify({ result: "{\\"findings\\":[]}" }));',
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       await expect(adapterFor('claude').runJson(
         'review prompt',
@@ -2709,8 +2715,8 @@ describe('workflow runtime', () => {
         '});',
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       await expect(runWorkflow(getWorkflow('review/code'), {
         mode: 'real',
@@ -2766,8 +2772,8 @@ describe('workflow runtime', () => {
         '})));',
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       const result = await runWorkflow(getWorkflow('review/code'), {
         mode: 'real',
@@ -2875,8 +2881,8 @@ describe('workflow runtime', () => {
         'fs.writeFileSync(output, JSON.stringify({ findings: [] }));',
         '',
       ].join('\n'));
-      chmodSync(fakeCodex, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeCodex);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       const result = await adapterFor('codex').runJson(
         'review prompt',
@@ -2905,8 +2911,8 @@ describe('workflow runtime', () => {
         `fs.writeFileSync(output, 'x'.repeat(${MAX_HOST_STRUCTURED_OUTPUT_BYTES + 1}));`,
         '',
       ].join('\n'));
-      chmodSync(fakeCodex, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeCodex);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       await expect(adapterFor('codex').runJson(
         'review prompt',
@@ -2937,8 +2943,8 @@ describe('workflow runtime', () => {
         `process.stdout.write('x'.repeat(${MAX_HOST_STRUCTURED_OUTPUT_BYTES + 1}));`,
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       await expect(runWorkflow(getWorkflow('review/code'), {
         mode: 'real',
@@ -2987,8 +2993,8 @@ describe('workflow runtime', () => {
         '}));',
         '',
       ].join('\n'));
-      chmodSync(fakeClaude, 0o755);
-      process.env.PATH = `${fakeBin}:${previousPath ?? ''}`;
+      makeFakeExecutable(fakeClaude);
+      process.env.PATH = prependFakeBin(fakeBin, previousPath);
 
       await expect(runWorkflow(getWorkflow('review/code'), {
         mode: 'real',

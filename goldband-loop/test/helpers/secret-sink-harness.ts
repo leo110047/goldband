@@ -84,7 +84,12 @@ export async function runWithSecretSink(opts: SecretSinkOptions): Promise<SinkRe
     ...(opts.env || {}),
   };
 
-  const proc = Bun.spawn([opts.bin, ...opts.args], {
+  // Windows cannot execute a shebang script; bash resolves the shebang there.
+  const command =
+    process.platform === 'win32'
+      ? [Bun.which('bash') ?? 'bash', '-c', 'exec "$0" "$@"', opts.bin, ...opts.args]
+      : [opts.bin, ...opts.args];
+  const proc = Bun.spawn(command, {
     env,
     stdout: 'pipe',
     stderr: 'pipe',
@@ -160,7 +165,8 @@ function walk(root: string, dir: string, out: Record<string, string>) {
     }
     if (!stat.isFile()) continue;
     if (stat.size > 1024 * 1024) continue; // skip huge files, unlikely to be secrets
-    const rel = path.relative(root, full);
+    // Keys are home-relative paths with forward slashes on every platform.
+    const rel = path.relative(root, full).split(path.sep).join('/');
     try {
       out[rel] = fs.readFileSync(full, 'utf-8');
     } catch {

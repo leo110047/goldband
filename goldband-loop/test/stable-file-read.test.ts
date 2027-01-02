@@ -5,12 +5,13 @@ import {
 	lstatSync,
 	mkdtempSync,
 	renameSync,
+	rmdirSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readStableRegularFile } from "../lib/stable-file-read";
 
 const roots: string[] = [];
@@ -25,6 +26,26 @@ function fixture(content: string | Buffer = "stable content\n"): string {
 	const file = join(root, "input.txt");
 	writeFileSync(file, content);
 	return file;
+}
+
+// A file whose path `swap` points at another file. Windows refuses to rename
+// over an open file, so there the path runs through a junction that `swap`
+// retargets; elsewhere `swap` renames the other file over it.
+function swappableFixture(content: string): { file: string; swap: () => void } {
+	const original = fixture(content);
+	const other = fixture("replacement\n");
+	if (process.platform !== "win32") {
+		return { file: original, swap: () => renameSync(other, original) };
+	}
+	const link = join(dirname(fixture()), "link");
+	symlinkSync(dirname(original), link, "junction");
+	return {
+		file: join(link, basename(original)),
+		swap: () => {
+			rmdirSync(link);
+			symlinkSync(dirname(other), link, "junction");
+		},
+	};
 }
 
 describe("readStableRegularFile", () => {
@@ -92,14 +113,12 @@ describe("readStableRegularFile", () => {
 	});
 
 	test("fails when the path is swapped during the read", () => {
-		const file = fixture("a".repeat(70_000));
-		const replacement = join(file, "..", "replacement.txt");
-		writeFileSync(replacement, "replacement\n");
+		const { file, swap } = swappableFixture("a".repeat(70_000));
 		expect(() =>
 			readStableRegularFile(file, {
 				label: "input",
 				maxBytes: 200_000,
-				afterFirstRead: () => renameSync(replacement, file),
+				afterFirstRead: swap,
 			}),
 		).toThrow("input changed while being read");
 	});

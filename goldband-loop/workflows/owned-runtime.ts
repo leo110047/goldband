@@ -1006,6 +1006,11 @@ function runSystemHealth(ctx: WorkflowContext): OwnedRuntimeResult {
 	};
 }
 
+// Git reports forward slashes on Windows; commands and state use the native form.
+function nativePath(gitPath: string): string {
+	return gitPath ? resolve(gitPath) : "";
+}
+
 function runSystemUpgrade(ctx: WorkflowContext): OwnedRuntimeResult {
 	const input = parseSystemUpgradeInput(ctx.input);
 	if (!isReal(ctx)) {
@@ -1051,7 +1056,7 @@ function runSystemUpgrade(ctx: WorkflowContext): OwnedRuntimeResult {
 		sourceRoot,
 		5_000,
 	);
-	const root = checkout.stdout.trim();
+	const root = nativePath(checkout.stdout.trim());
 	if (checkout.status !== 0 || !root) {
 		return blocked(
 			"goldband setup",

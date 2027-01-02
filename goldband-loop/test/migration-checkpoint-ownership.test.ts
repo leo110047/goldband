@@ -145,8 +145,11 @@ describe('migration v1.1.3.0 — checkpoint ownership guard', () => {
     expect(result.stdout).toContain('Leaving');
   });
 
+  // HOME is cleared inside bash: Git Bash fills a missing or empty HOME from
+  // the Windows profile when it starts, which would run the migration against
+  // the real home directory.
   test('HOME unset is a safe no-op', () => {
-    const result = spawnSync('bash', [MIGRATION], {
+    const result = spawnSync('bash', ['-c', 'unset HOME; exec bash "$1"', 'bash', MIGRATION], {
       env: { PATH: process.env.PATH || '/usr/bin:/bin' },
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 10_000,
@@ -156,8 +159,8 @@ describe('migration v1.1.3.0 — checkpoint ownership guard', () => {
   });
 
   test('empty HOME is a safe no-op', () => {
-    const result = spawnSync('bash', [MIGRATION], {
-      env: { HOME: '', PATH: process.env.PATH || '/usr/bin:/bin' },
+    const result = spawnSync('bash', ['-c', 'HOME= exec bash "$1"', 'bash', MIGRATION], {
+      env: { PATH: process.env.PATH || '/usr/bin:/bin' },
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 10_000,
     });
