@@ -307,7 +307,9 @@ function writeProbeMarketplace(dir) {
 // Claude Code under a temp HOME, never the developer's own config directory,
 // and without credentials: a probe session must end before any model call.
 function tempHomeEnv(home) {
-  const env = { ...process.env, HOME: home };
+  // Claude Code resolves its home from USERPROFILE on Windows, not HOME;
+  // without it these commands write the real ~/.claude.
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
   for (const name of [
     'CLAUDE_CONFIG_DIR',
     'ANTHROPIC_API_KEY',

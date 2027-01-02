@@ -389,7 +389,7 @@ async function main() {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
   main().catch((error) => {
     console.error(error && error.message ? error.message : String(error));
     process.exit(1);

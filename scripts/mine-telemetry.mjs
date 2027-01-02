@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   buildSummary,
   classifyTelemetry,
@@ -132,6 +134,8 @@ function runCli() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) runCli();
+if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
+  runCli();
+}
 
 export { parseArgs, run };

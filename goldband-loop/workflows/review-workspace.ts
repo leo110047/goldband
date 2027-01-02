@@ -21,7 +21,13 @@ export function resolveReviewWorkspace(
 	});
 	const reportedRoot = result.stdout.trim();
 	if (result.status !== 0 || !reportedRoot) {
-		throw new Error("review workspace requires an unambiguous Git repository");
+		const cause =
+			result.error?.message ||
+			String(result.stderr ?? "").trim() ||
+			`git exited with ${result.status ?? result.signal}`;
+		throw new Error(
+			`review workspace requires an unambiguous Git repository: ${cause} (cwd ${invocationDirectory})`,
+		);
 	}
 	const repositoryRoot = realpathSync(reportedRoot);
 	const invocationOffset = relative(

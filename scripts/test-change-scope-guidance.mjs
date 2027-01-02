@@ -144,8 +144,15 @@ const tempHome = fs.mkdtempSync(
 );
 try {
   const install = spawnSync(
-    './install.sh',
-    ['claude-guidance', 'rules', 'skills-full', 'codex-agents', 'codex-skills'],
+    'bash',
+    [
+      './install.sh',
+      'claude-guidance',
+      'rules',
+      'skills-full',
+      'codex-agents',
+      'codex-skills',
+    ],
     {
       cwd: root,
       env: {

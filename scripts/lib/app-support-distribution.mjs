@@ -522,5 +522,5 @@ function readJson(filePath) {
 }
 
 function relativePath(filePath) {
-  return path.relative(ROOT_DIR, filePath);
+  return path.relative(ROOT_DIR, filePath).split(path.sep).join('/');
 }

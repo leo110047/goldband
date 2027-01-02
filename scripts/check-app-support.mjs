@@ -147,7 +147,11 @@ function assertTempHomeCodexPluginInstall() {
     path.join(os.tmpdir(), 'goldband-codex-home-'),
   );
   try {
-    const env = { ...process.env, HOME: tmpHome };
+    // Codex resolves its home from the Windows profile, not HOME; only
+    // CODEX_HOME keeps this install out of the real ~/.codex there.
+    const codexHome = path.join(tmpHome, '.codex');
+    fs.mkdirSync(codexHome);
+    const env = { ...process.env, HOME: tmpHome, CODEX_HOME: codexHome };
     runCodexPluginCommand(env, ['plugin', 'marketplace', 'add', './']);
     const listBefore = runCodexPluginCommand(env, ['plugin', 'list']);
     assert.match(listBefore.stdout, /goldband@goldband-local/);
@@ -184,6 +188,8 @@ function runCodexPluginCommand(env, args) {
     cwd: ROOT_DIR,
     env,
     encoding: 'utf8',
+    // npm installs codex as a .cmd shim on Windows; Node only runs it via a shell.
+    shell: process.platform === 'win32',
   });
   assert.ifError(result.error);
   assert.equal(

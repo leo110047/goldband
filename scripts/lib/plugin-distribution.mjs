@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { summarizeHooks } from './plugin-hook-summary.mjs';
 
 export const ROOT_DIR = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname),
+  path.dirname(fileURLToPath(import.meta.url)),
   '../..',
 );
 export const PLUGIN_ROOT_PATH = path.join(
@@ -561,5 +562,5 @@ function readJson(filePath) {
 }
 
 function relativePath(filePath) {
-  return path.relative(ROOT_DIR, filePath);
+  return path.relative(ROOT_DIR, filePath).split(path.sep).join('/');
 }

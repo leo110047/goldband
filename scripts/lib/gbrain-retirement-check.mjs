@@ -79,7 +79,7 @@ function assertRetiredAssetsAbsent(rootDir) {
     if (!fs.existsSync(parent)) continue;
     for (const entry of fs.readdirSync(parent)) {
       if (entry.startsWith(basenamePrefix)) {
-        present.push(path.relative(rootDir, path.join(parent, entry)));
+        present.push(toRepoPath(rootDir, path.join(parent, entry)));
       }
     }
   }
@@ -113,7 +113,7 @@ function assertRetiredReferencesAbsent(rootDir) {
 
 function collectReferenceViolations(rootDir, entryPath, entry, violations) {
   if (!entry.isFile() && !entry.isSymbolicLink()) return;
-  const relativePath = path.relative(rootDir, entryPath);
+  const relativePath = toRepoPath(rootDir, entryPath);
   if (isAllowlisted(relativePath)) return;
   let content;
   try {
@@ -127,6 +127,10 @@ function collectReferenceViolations(rootDir, entryPath, entry, violations) {
   for (const pattern of RETIRED_REFERENCE_PATTERNS) {
     if (pattern.test(content)) violations.push(`${relativePath}: ${pattern}`);
   }
+}
+
+function toRepoPath(rootDir, entryPath) {
+  return path.relative(rootDir, entryPath).split(path.sep).join('/');
 }
 
 function isAllowlisted(relativePath) {
