@@ -147,6 +147,30 @@ describe('goldband-uninstall', () => {
       expect(fs.existsSync(path.join(mockHome, '.goldband', 'config.json'))).toBe(true);
     });
 
+    test('finishes for a home whose top directory is `//`', () => {
+      // A UNC home walks up to `//`, which is its own parent, and never to `/`.
+      const uncDirname =
+        'dirname() { local up; up="$(command dirname "$1")"; case "$1:$up" in //:*|*:/) up=// ;; esac; printf "%s\\n" "$up"; }';
+      const result = spawnSync(
+        'bash',
+        ['-c', `${uncDirname}; export -f dirname; exec bash "$0" --force`, UNINSTALL],
+        {
+          stdio: 'pipe',
+          timeout: 20_000,
+          env: {
+            ...process.env,
+            HOME: mockHome,
+            GOLDBAND_DIR: path.join(mockHome, '.claude', 'skills', 'goldband'),
+            GOLDBAND_STATE_DIR: path.join(mockHome, '.goldband'),
+          },
+          cwd: mockGitRoot,
+        },
+      );
+
+      expect(result.status).toBe(0);
+      expect(fs.existsSync(path.join(mockHome, '.goldband'))).toBe(false);
+    }, 30_000);
+
     test('clean system outputs nothing to remove', () => {
       const cleanHome = path.join(tmpDir, 'clean-home');
       fs.mkdirSync(cleanHome, { recursive: true });

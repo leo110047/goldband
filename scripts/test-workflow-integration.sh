@@ -426,6 +426,11 @@ assert_absent "$TMP_HOME/.claude/commands/code-review.md"
 assert_absent "$TMP_HOME/.claude/commands/checkpoint.md"
 assert_absent "$TMP_HOME/.claude/commands/map-codebase.md"
 
+# The .installed-source marker holds the path form that bun and node resolve.
+native_path() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
 echo "[3b/4] verify real setup standard guard and copy cleanup"
 write_fake_bun_bin "$TMP_ROOT/test-bin"
 
@@ -461,6 +466,7 @@ assert_absent "$COPY_HOME/.claude/skills/goldband-ship"
 assert_absent "$COPY_HOME/.claude/skills/goldband-open-browser"
 assert_absent "$COPY_HOME/.claude/skills/goldband-workflow-upgrade"
 assert_exists "$COPY_HOME/.claude/skills/goldband/SKILL.md"
+assert_contains "$(cat "$COPY_HOME/.claude/skills/goldband/.installed-source")" "$(native_path "$(cd "$COPY_SOURCE" && pwd -P)")"
 assert_contains "$(cat "$COPY_HOME/.claude/skills/goldband/SKILL.md")" "fixture host selector: claude"
 assert_exists "$COPY_HOME/.claude/skills/goldband/workflows/review/code.workflow.md"
 node -e 'const assert = require("node:assert/strict"); assert.deepEqual(require(process.argv[1]), {schemaVersion:2,runtimeHost:"claude"});' "$COPY_HOME/.claude/skills/goldband/trusted-runtime.json"
@@ -573,17 +579,12 @@ assert_contains "$STATUS_OUTPUT" "Goldband Loop Claude workflow profile: standar
 assert_contains "$STATUS_OUTPUT" "Goldband Loop Codex workflow profile: standard"
 assert_contains "$STATUS_OUTPUT" "Goldband Loop state dir (~/.goldband/projects)"
 CUSTOM_SOURCE="$ROOT_DIR/goldband-loop"
-# The marker holds the path form that bun and node resolve on Windows.
-CUSTOM_SOURCE_MARKER="$CUSTOM_SOURCE"
-if command -v cygpath >/dev/null 2>&1; then
-  CUSTOM_SOURCE_MARKER="$(cygpath -m "$CUSTOM_SOURCE")"
-fi
 for SOURCE_ENV in GOLDBAND_LOOP_DIR WORKFLOW_REPO_DIR; do
   CUSTOM_HOME="$TMP_ROOT/custom-loop-home-$SOURCE_ENV"
   env "$SOURCE_ENV=$CUSTOM_SOURCE" HOME="$CUSTOM_HOME" GOLDBAND_SKIP_BUILD=1 GOLDBAND_SKIP_GENERATE=1 GOLDBAND_SKIP_PLAYWRIGHT=1 GOLDBAND_REQUIRE_PLAYWRIGHT=0 GOLDBAND_SKIP_COREUTILS=1 "$TMP_ROOT/install.sh" workflow-codex >/tmp/goldband-loop-custom-source.log
   CUSTOM_STATUS_OUTPUT="$(HOME="$CUSTOM_HOME" "$TMP_ROOT/install.sh" status 2>&1 || true)"
   assert_not_contains "$CUSTOM_STATUS_OUTPUT" "workflow contract drift"
-  assert_contains "$(cat "$CUSTOM_HOME/.codex/skills/goldband/.installed-source")" "$CUSTOM_SOURCE_MARKER"
+  assert_contains "$(cat "$CUSTOM_HOME/.codex/skills/goldband/.installed-source")" "$(native_path "$CUSTOM_SOURCE")"
 done
 printf 'same-version-stale-layout\n' > "$CUSTOM_HOME/.codex/skills/goldband/.installed-contract"
 STALE_STATUS_OUTPUT="$(HOME="$CUSTOM_HOME" "$TMP_ROOT/install.sh" status 2>&1 || true)"
