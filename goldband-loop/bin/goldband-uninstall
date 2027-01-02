@@ -70,8 +70,10 @@ if [ "$KEEP_STATE" -eq 0 ] && [ -d "$STATE_DIR" ]; then
   _STATE_UNSAFE=0
   while :; do
     [ "$_STATE_REAL" -ef "$_HOME_ANCESTOR" ] && _STATE_UNSAFE=1
-    [ "$_HOME_ANCESTOR" = "/" ] && break
-    _HOME_ANCESTOR="$(dirname "$_HOME_ANCESTOR")"
+    # A UNC home ends at `//`, not `/`; either root is its own parent.
+    _HOME_PARENT="$(dirname "$_HOME_ANCESTOR")"
+    [ "$_HOME_PARENT" = "$_HOME_ANCESTOR" ] && break
+    _HOME_ANCESTOR="$_HOME_PARENT"
   done
   if command -v cygpath >/dev/null 2>&1; then
     case "$(cygpath -w "$_STATE_REAL")" in
