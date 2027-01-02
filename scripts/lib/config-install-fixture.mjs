@@ -19,9 +19,10 @@ function findPython() {
     const result = spawnSync(command[0], [
       ...command.slice(1),
       '-c',
-      'import tomllib',
+      'import sys, tomllib; sys.stdout.buffer.write(sys.executable.encode())',
     ]);
-    if (result.status === 0) return command;
+    // The absolute path still works after a test narrows PATH.
+    if (result.status === 0) return [result.stdout.toString('utf8')];
   }
   throw new Error('Config preservation tests require Python 3.11+ tomllib');
 }

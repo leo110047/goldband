@@ -32,6 +32,16 @@ assert.throws(
 );
 
 const root = path.resolve(import.meta.dirname, '..');
+// An entry point that does not recognise itself prints nothing and exits 0,
+// which reads as a full pass.
+const listed = spawnSync(
+  process.execPath,
+  [path.join(root, 'scripts', 'test-repo.mjs'), '--list'],
+  { encoding: 'utf8' },
+);
+assert.equal(listed.status, 0, listed.stderr);
+assert.match(listed.stdout, /^root:test-environment\t/m);
+
 const fixture = fs.mkdtempSync(
   path.join(os.tmpdir(), 'goldband-repo-test-env-'),
 );
@@ -139,7 +149,7 @@ assert.equal(minimumBunVersion(root), '1.3.11');
 assert.deepEqual(
   BOOTSTRAP_STEPS.map((step) => [
     step.label,
-    path.relative(path.resolve(import.meta.dirname, '..'), step.cwd),
+    path.relative(root, step.cwd).split(path.sep).join('/'),
     step.args.join(' '),
   ]),
   [
@@ -183,12 +193,16 @@ function writePackageFixture(root) {
 }
 
 function writeDependencyMarkers(root) {
-  for (const relativePath of [
-    'node_modules/.bin/biome',
-    'mcp/server/node_modules/.bin/tsc',
-    'goldband-loop/node_modules/.bin/tsc',
+  const windows = process.platform === 'win32';
+  for (const [relativePath, windowsSuffix] of [
+    ['node_modules/.bin/biome', '.cmd'],
+    ['mcp/server/node_modules/.bin/tsc', '.cmd'],
+    ['goldband-loop/node_modules/.bin/tsc', '.exe'],
   ]) {
-    const filePath = path.join(root, relativePath);
+    const filePath = path.join(
+      root,
+      `${relativePath}${windows ? windowsSuffix : ''}`,
+    );
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, 'fixture');
   }

@@ -129,10 +129,11 @@ export function removeLegacyHostSkillArtifacts(root) {
 
 export function inspectRepoTestEnvironment(root, { bunVersion } = {}) {
   const problems = [];
-  const executableSuffix = process.platform === 'win32' ? '.cmd' : '';
+  // On Windows npm installs a `.cmd` shim and Bun installs an `.exe`.
+  const suffixes = process.platform === 'win32' ? ['.cmd', '.exe'] : [''];
   for (const marker of DEPENDENCY_MARKERS) {
-    const markerPath = `${marker.relativePath}${executableSuffix}`;
-    if (!fs.existsSync(path.join(root, markerPath))) {
+    const markerPath = path.join(root, marker.relativePath);
+    if (!suffixes.some((suffix) => fs.existsSync(`${markerPath}${suffix}`))) {
       problems.push({ code: marker.code, message: marker.message });
     }
   }

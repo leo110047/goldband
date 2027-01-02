@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import {
@@ -256,7 +256,10 @@ function runSuite(item) {
     cwd: item.cwd,
     env: process.env,
     stdio: 'inherit',
+    // Node only runs the npm.cmd shim through a shell.
+    shell: item.command === 'npm.cmd',
   });
+  if (result.error) console.error(`[test:repo] ${result.error.message}`);
   const durationMs = Math.round(performance.now() - started);
   const exitCode = result.status ?? 1;
   return {
@@ -307,7 +310,7 @@ function main() {
   return printFinalSummary(results);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
   try {
     process.exitCode = main();
   } catch (error) {
