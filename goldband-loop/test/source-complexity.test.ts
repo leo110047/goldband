@@ -21,6 +21,16 @@ describe('source complexity baseline', () => {
     });
   });
 
+  test('keys Windows diagnostic paths by their repository path', () => {
+    const baseline = summarizeDiagnostics([
+      diagnostic('workflows\\review.ts', 'complexity/useMaxParams', 7),
+      diagnostic('workflows/review.ts', 'complexity/useMaxParams', 5),
+    ]);
+    expect(baseline.files).toEqual({
+      'workflows/review.ts': { 'lint/complexity/useMaxParams': [7, 5] },
+    });
+  });
+
   test('rejects a worsened sorted magnitude vector and permits aggregate reduction', () => {
     const expected = summarizeDiagnostics([
       diagnostic('workflows/review.ts', 'complexity/useMaxParams', 7),

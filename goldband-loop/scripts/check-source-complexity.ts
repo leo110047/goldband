@@ -31,7 +31,8 @@ export function summarizeDiagnostics(
 ): ComplexityBaseline {
 	const files: ComplexityBaseline["files"] = {};
 	for (const diagnostic of diagnostics) {
-		const path = diagnostic.location?.path;
+		// Biome reports native separators; baseline keys are repository paths.
+		const path = diagnostic.location?.path?.replaceAll("\\", "/");
 		const category = diagnostic.category;
 		const value = Number(diagnostic.message?.match(/\d+/)?.[0]);
 		if (
@@ -92,7 +93,7 @@ function runBiome(): ComplexityBaseline {
 		ROOT,
 		"node_modules",
 		".bin",
-		process.platform === "win32" ? "biome.cmd" : "biome",
+		process.platform === "win32" ? "biome.exe" : "biome",
 	);
 	const args = [
 		"lint",
@@ -110,7 +111,7 @@ function runBiome(): ComplexityBaseline {
 	});
 	if (result.status !== 0) {
 		throw new Error(
-			`Biome complexity scan failed:\n${result.stderr || result.stdout}`,
+			`Biome complexity scan failed:\n${result.error?.message ?? (result.stderr || result.stdout)}`,
 		);
 	}
 	const report = JSON.parse(result.stdout) as { diagnostics?: Diagnostic[] };
