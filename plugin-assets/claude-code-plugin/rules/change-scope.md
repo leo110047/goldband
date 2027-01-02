@@ -46,6 +46,10 @@ enforcement and backstop.
 
 - Fix at the layer where the cause lives, not the layer where the symptom is
   easiest to suppress.
+- A cache, retry, or raised timeout, limit, or cap does not fix slow or
+  failing code. Remove the cost at its owner first. Bounds that protect a
+  safety, resource, or termination boundary stay; do not remove or loosen one
+  in the name of this rule.
 - Before writing a new helper, abstraction, or config flag, search for an
   existing one. Preference order: reuse, then deletion, then addition.
 - Before adding a branch, constant, fallback, or special case, decide whether
@@ -77,6 +81,8 @@ enforcement and backstop.
 - "While I'm here" edits appear in the change.
 - The fix is clever but you cannot explain it plainly.
 - New configuration or flags exist that no requirement asked for.
+- A cache, retry, or larger timeout, limit, or cap makes the symptom disappear
+  while the slow or failing operation is unchanged.
 - A new branch or fallback handles one observed example but not the class of
   failures it represents.
 - Two layers can now compute or decide the same domain fact independently.

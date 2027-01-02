@@ -70,7 +70,7 @@ Codex:       $goldband system health
 
 其他用途與指令見[工作流程清單](docs/generated/capabilities.md)。
 
-涉及大量處理、資料實體化、快取、平行執行或效能改善宣稱的實作，套用共用 `performance-optimization` skill。它不自動量測 CPU／RAM，也不要求每次修改都跑 benchmark。
+涉及大量處理、資料實體化、快取、平行執行、熱路徑或效能改善宣稱的實作，套用共用 `performance-optimization` skill。熱路徑須先算出工作負載的上限，再逐一假設迭代，只保留實測增益；冷路徑不做效能工作。它不自動量測 CPU／RAM，也不要求每次修改都跑 benchmark。`benchmark/workflow` 在提供 baseline 樣本時，只有兩組樣本範圍不重疊才判定 `improved` 或 `regressed`。
 
 `review/code` 預設對目前 worktree 執行一次獨立語意審查。reviewer 會讀取 diff、相關程式與規則，並回報具體觸發條件、影響和建議驗證方式；不執行專案測試，也不授權結案或變更工作票狀態。
 

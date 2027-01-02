@@ -72,7 +72,7 @@ Codex:       $goldband system health
 
 See the [workflow catalog](docs/generated/capabilities.md) for other actions.
 
-Implementation involving bulk processing, materialization, caching, parallel execution, or performance claims applies the shared `performance-optimization` skill. It does not measure CPU or memory and does not require a benchmark for every change.
+Implementation involving bulk processing, materialization, caching, parallel execution, hot paths, or performance claims applies the shared `performance-optimization` skill. A hot path first gets a computed ceiling for its workload, then one-hypothesis iterations that keep only measured gains; cold paths get no performance work. It does not measure CPU or memory and does not require a benchmark for every change. Given baseline samples, `benchmark/workflow` reports `improved` or `regressed` only when the two sample ranges do not overlap.
 
 `review/code` runs one independent, read-only semantic review of the current worktree. Use `--base <ref>`, `--staged`, or `--diff-file <file>` to narrow scope. Findings identify the code path, trigger, impact, and suggested verification. Repeat the same entrypoint after repairs; each run reviews the current scope.
 

@@ -25,6 +25,9 @@
 - Fix the root cause at its owner. Prefer reuse, then deletion, then addition.
   A new abstraction needs a real ownership boundary, test seam, or stable
   domain concept. Keep unrelated changes out of scope.
+- A cache, retry, or raised timeout, limit, or cap does not fix slow or
+  failing code; remove the cost at its owner. Bounds that protect a safety,
+  resource, or termination boundary stay.
 - Keep each domain fact and capability under one authoritative owner. Keep
   provider SDK and wire details inside its adapter. Shared contracts stay
   provider-neutral and runtime-validated; preserve native permission authority.
@@ -77,8 +80,8 @@
 
 Use a skill only when it materially applies. For UI, read the project's
 `DESIGN.md` when present and use `frontend-design`. For bulk processing,
-materialization, caching, parallel execution, or performance claims, use
-`performance-optimization`; unrelated edits need no benchmark.
+materialization, caching, parallel execution, hot paths, or performance claims,
+use `performance-optimization`; unrelated edits need no benchmark.
 
 Full policies are available under `~/.claude/goldband-rules/` after full
 installation. Read only the relevant file when the task needs more detail;

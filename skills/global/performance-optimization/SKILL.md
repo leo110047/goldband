@@ -1,7 +1,7 @@
 ---
 name: performance-optimization
 description: |
-  Use for slowness or memory pressure, performance claims, and changes
+  Use for slowness or memory pressure, performance claims, hot paths, and changes
   to bulk processing, materialization, caching, or parallel execution where
   workload growth or resource cost affects the implementation. Catch coding-agent
   optimization traps before editing and during verification; no planning command
@@ -41,6 +41,21 @@ Apply only the traps relevant to the changed execution path.
   Behavior that depends on timing tools or caller identity is not a product
   optimization. Input specialization and caches need evidence of actual use.
 
+## Hot Paths
+
+A path is hot only when a requirement, a profile, or measured scale names it.
+Every other path is cold: fix its defects with the smallest sufficient change
+and do no performance work.
+
+- Before optimizing, compute the ceiling for the workload from its binding
+  resource: memory or I/O bandwidth, cycles per item, core count, frame
+  budget, or the work the contract cannot avoid. Record the calculation and
+  the gap from the current measurement.
+- Do not stop at the first working result. Iterate one hypothesis at a time;
+  keep a change only when its measured gain exceeds noise, and revert the rest.
+- Stop when two consecutive hypotheses stay within noise and the remaining
+  gap is attributed to a named cost. Report the final gap.
+
 ## Before Claiming Improvement
 
 - Fewer operations, a cache, or a complexity argument is a hypothesis. Measure
@@ -49,7 +64,8 @@ Apply only the traps relevant to the changed execution path.
   says nothing about memory.
 - Record the baseline, candidate, workload, environment, and result in existing
   task evidence. Take acceptance limits from requirements or observed
-  constraints.
+  constraints; the computed ceiling bounds what is reachable and is not an
+  acceptance limit.
 - The benchmark must exercise the changed path at representative scale on the
   input dimension the change depends on. Report cold and warmed state separately
   when they affect the claim; repeated cached input hides uncached cost.
@@ -60,4 +76,6 @@ Apply only the traps relevant to the changed execution path.
   separately. Do not invent results or substitute an easier workload.
 
 Use the project's measurement tools. Goldband's benchmark workflow aggregates
-supplied samples; it does not profile CPU or memory.
+supplied samples and, given baseline samples, reports `improved` only when the
+candidate and baseline sample ranges do not overlap; it does not profile CPU or
+memory.
