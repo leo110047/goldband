@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { bunCommand } from './package-command.mjs';
 
 const LEGACY_HOST_SKILL_ROOTS = [
   'goldband-loop/.agents/skills',
@@ -173,13 +174,7 @@ export function formatRepoTestPreflightFailure(problems) {
 }
 
 function detectBunVersion() {
-  const result = spawnSync(
-    process.platform === 'win32' ? 'bun.exe' : 'bun',
-    ['--version'],
-    {
-      encoding: 'utf8',
-    },
-  );
+  const result = spawnSync(bunCommand, ['--version'], { encoding: 'utf8' });
   if (result.status !== 0) return null;
   return result.stdout.trim();
 }
