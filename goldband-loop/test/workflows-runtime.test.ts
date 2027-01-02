@@ -1018,6 +1018,114 @@ describe('workflow runtime', () => {
     });
   });
 
+  async function runBenchmark(input: Record<string, unknown>) {
+    return runWorkflow(getWorkflow('benchmark/workflow'), {
+      mode: 'real',
+      host: 'codex',
+      cwd: ROOT,
+      goldbandHome: tmpHome,
+      inputFile: writeInput('benchmark-comparison.json', {
+        label: 'manifest generation',
+        metric: 'duration_ms',
+        conditions: 'Bun 1.3.11, warm checkout',
+        sourceEvidence: 'workflow-runs/raw/manifest-generation.jsonl',
+        ...input,
+      }),
+    });
+  }
+
+  test('benchmark/workflow reports improved only when sample ranges do not overlap', async () => {
+    const improved = await runBenchmark({
+      direction: 'lower-is-better',
+      baselineSamples: [20, 22, 21],
+      samples: [10, 12, 11],
+      ceiling: 5,
+    });
+    expect(improved.output).toMatchObject({
+      status: 'completed',
+      report: {
+        direction: 'lower-is-better',
+        verdict: 'improved',
+        baseline: { count: 3, min: 20, max: 22, median: 21 },
+        median: 11,
+        ceiling: 5,
+        ceilingGapRatio: 2.2,
+      },
+    });
+
+    // The candidate mean is lower, but one candidate sample is no better than
+    // the best baseline sample, so variation cannot be ruled out.
+    const overlapping = await runBenchmark({
+      direction: 'lower-is-better',
+      baselineSamples: [20, 22, 21],
+      samples: [10, 12, 20],
+    });
+    expect(overlapping.output).toMatchObject({
+      status: 'completed',
+      report: { verdict: 'inconclusive' },
+    });
+
+    const regressed = await runBenchmark({
+      direction: 'lower-is-better',
+      baselineSamples: [10, 12, 11],
+      samples: [20, 22, 21],
+    });
+    expect(regressed.output).toMatchObject({ report: { verdict: 'regressed' } });
+  });
+
+  test('benchmark/workflow orients the verdict and ceiling gap by direction', async () => {
+    const improved = await runBenchmark({
+      metric: 'items_per_second',
+      direction: 'higher-is-better',
+      baselineSamples: [100, 110],
+      samples: [200, 250],
+      ceiling: 900,
+    });
+    expect(improved.output).toMatchObject({
+      report: { verdict: 'improved', ceilingGapRatio: 4 },
+    });
+
+    const regressed = await runBenchmark({
+      metric: 'items_per_second',
+      direction: 'higher-is-better',
+      baselineSamples: [200, 250],
+      samples: [100, 110],
+    });
+    expect(regressed.output).toMatchObject({ report: { verdict: 'regressed' } });
+  });
+
+  test('benchmark/workflow rejects comparisons it cannot decide', async () => {
+    const beatsCeiling = await runBenchmark({
+      direction: 'lower-is-better',
+      samples: [4, 6],
+      ceiling: 5,
+    });
+    expect(beatsCeiling.output).toMatchObject({
+      status: 'blocked',
+      summary: expect.stringContaining('beats the stated ceiling'),
+    });
+
+    const oneBaselineSample = await runBenchmark({
+      direction: 'lower-is-better',
+      baselineSamples: [20],
+      samples: [10, 12],
+    });
+    expect(oneBaselineSample.output).toMatchObject({
+      status: 'blocked',
+      summary: 'At least two baseline samples are required.',
+    });
+
+    await expect(
+      runBenchmark({ baselineSamples: [20, 22], samples: [10, 12] }),
+    ).rejects.toThrow('direction is required');
+    await expect(
+      runBenchmark({ direction: 'faster', ceiling: 5, samples: [10, 12] }),
+    ).rejects.toThrow('direction must be one of');
+    await expect(
+      runBenchmark({ direction: 'lower-is-better', ceiling: 0, samples: [10, 12] }),
+    ).rejects.toThrow('ceiling must be a positive finite number');
+  });
+
   test('system/upgrade fails closed without typed authorization', async () => {
     const result = await runWorkflow(getWorkflow('system/upgrade'), {
       mode: 'real',

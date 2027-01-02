@@ -16,6 +16,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { goldbandPluginDataDir } from "../lib/state-root";
+import { compareBenchmark, summarizeSamples } from "./benchmark-comparison";
 import { stateRoot } from "./evidence";
 import { workflowAssetPath } from "./paths";
 import { parseIosQaInput, parseSystemUpgradeInput } from "./safety-gates";
@@ -912,52 +913,65 @@ function runKnowledgeRecall(ctx: WorkflowContext): OwnedRuntimeResult {
 
 function runBenchmarkWorkflow(ctx: WorkflowContext): OwnedRuntimeResult {
 	const input = optionalRecord(ctx.input, "benchmark/workflow input");
-	const label = optionalString(input.label, "label") || "mock-workflow";
-	const metric = optionalString(input.metric, "metric") || "duration_ms";
-	const conditions =
-		optionalString(input.conditions, "conditions") || "mock conditions";
-	const sourceEvidence = isReal(ctx)
-		? requiredString(input.sourceEvidence, "sourceEvidence")
-		: optionalString(input.sourceEvidence, "sourceEvidence") || "mock samples";
-	const samples = isReal(ctx)
-		? numberArray(input.samples, "samples")
-		: input.samples === undefined
-			? [12, 11, 13]
-			: numberArray(input.samples, "samples");
+	const owner = "benchmark evidence aggregator";
+	const { samples, ...conditions } = benchmarkMeasurement(ctx, input);
 	if (samples.length < 2) {
-		return blocked(
-			"benchmark evidence aggregator",
-			"aggregate",
-			"At least two samples are required.",
-			[`samples=${samples.length}`],
-		);
+		return blocked(owner, "aggregate", "At least two samples are required.", [
+			`samples=${samples.length}`,
+		]);
 	}
-	const sorted = [...samples].sort((a, b) => a - b);
-	const mean = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+	const candidate = summarizeSamples(samples);
+	const comparison = compareBenchmark(candidate, {
+		baselineSamples:
+			input.baselineSamples === undefined
+				? undefined
+				: numberArray(input.baselineSamples, "baselineSamples"),
+		ceiling: input.ceiling,
+		direction: input.direction,
+	});
+	if (comparison.status === "blocked") {
+		return blocked(owner, "aggregate", comparison.summary, comparison.evidence);
+	}
 	const report = {
 		schemaVersion: 1,
-		label,
-		metric,
-		conditions,
-		sourceEvidence,
-		samples,
-		count: samples.length,
-		min: sorted[0],
-		max: sorted.at(-1),
-		mean,
-		median: median(sorted),
+		...conditions,
+		...candidate,
+		...comparison.report,
 	};
 	const artifact = artifactPath(ctx, "benchmark.json");
 	writeJson(artifact, report);
 	ctx.artifacts.push(artifact);
 	return completed(
-		"benchmark evidence aggregator",
+		owner,
 		"aggregate",
 		"Validated repeatable samples and persisted a conditions-bound report.",
-		[`metric=${metric}`, `count=${samples.length}`, `mean=${mean}`],
+		[
+			`metric=${conditions.metric}`,
+			`count=${candidate.count}`,
+			`mean=${candidate.mean}`,
+			...comparison.evidence,
+		],
 		[artifact],
 		{ report },
 	);
+}
+
+function benchmarkMeasurement(ctx: WorkflowContext, input: JsonRecord) {
+	const real = isReal(ctx);
+	return {
+		label: optionalString(input.label, "label") || "mock-workflow",
+		metric: optionalString(input.metric, "metric") || "duration_ms",
+		conditions:
+			optionalString(input.conditions, "conditions") || "mock conditions",
+		sourceEvidence: real
+			? requiredString(input.sourceEvidence, "sourceEvidence")
+			: optionalString(input.sourceEvidence, "sourceEvidence") ||
+				"mock samples",
+		samples:
+			real || input.samples !== undefined
+				? numberArray(input.samples, "samples")
+				: [12, 11, 13],
+	};
 }
 
 function runSystemHealth(ctx: WorkflowContext): OwnedRuntimeResult {
@@ -1754,13 +1768,6 @@ function optionalPositiveInteger(value: unknown, field: string): number {
 		throw new Error(`${field} must be a positive integer`);
 	}
 	return Number(value);
-}
-
-function median(sorted: number[]): number {
-	const middle = Math.floor(sorted.length / 2);
-	return sorted.length % 2 === 0
-		? (sorted[middle - 1] + sorted[middle]) / 2
-		: sorted[middle];
 }
 
 function compact(value: string): string {

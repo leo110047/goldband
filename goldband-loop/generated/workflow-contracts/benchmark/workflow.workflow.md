@@ -16,3 +16,4 @@ Benchmark product or workflow performance.
 ## Verification
 
 - Run repeatable measurements, preserve raw results, and report both the result and test conditions.
+- For an improvement claim, supply baseline samples and report the runtime verdict; for a hot path, supply the computed ceiling and report the remaining gap.
