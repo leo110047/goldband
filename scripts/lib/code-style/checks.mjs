@@ -22,6 +22,7 @@ import {
   loadLargeGeneratedTextPolicy,
 } from './generated-text.mjs';
 import { advisory, violation } from './issues.mjs';
+import { checkRaisedBounds } from './raised-bounds.mjs';
 import { checkLanguageSkips, languageSkipRules } from './test-skips.mjs';
 
 const require = createRequire(import.meta.url);
@@ -308,6 +309,7 @@ function checkDeltaRules(file, text, mode, issues) {
   for (const source of linesForDeltaRules(file, text, mode)) {
     checkDeltaLine(context, source, issues);
   }
+  if (mode === 'staged') checkRaisedBounds(file, issues);
 }
 
 function checkDeltaLine(context, source, issues) {

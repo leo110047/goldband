@@ -27,6 +27,7 @@ must not raise a threshold or add a bypass only to make one change pass.
 | Skipped tests | JS/TS; Python unconditional skip decorators; Go and Rust skips advise | staged added-line scan |
 | Hidden Unicode | bidi controls and tag characters anywhere; zero-width characters in agent instruction files | staged added-line scan, including style-excluded paths |
 | `debugger` and non-CLI `console.log` | n/a | staged added-line scan |
+| Raised timeout, limit, cap, or retry count | advises | staged changed-line scan |
 
 Currently blocked escape hatches:
 
@@ -60,6 +61,9 @@ Advisory-only checks:
 - explicit `any`
 - `@ts-expect-error` without a useful reason
 - missing Biome installation; zero-dependency checks still run
+- a staged line that differs from the line it replaced only by a larger
+  number and names a timeout, limit, cap, or retry count; the scan cannot tell
+  a corrected boundary from a bound raised to hide slow or failing code
 
 ## Enforcement Surfaces
 

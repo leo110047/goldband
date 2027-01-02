@@ -28,11 +28,21 @@ const DIFF_MAX_BUFFER =
 const cache = new Map();
 
 export function getAddedLines(file) {
-  if (!cache.has(file)) cache.set(file, readAddedLines(file));
+  return stagedChange(file).added;
+}
+
+// Each hunk keeps its removed text beside its added lines, for rules that
+// compare a line with the line it replaced.
+export function getChangedHunks(file) {
+  return stagedChange(file).hunks;
+}
+
+function stagedChange(file) {
+  if (!cache.has(file)) cache.set(file, readStagedChange(file));
   return cache.get(file);
 }
 
-function readAddedLines(file) {
+function readStagedChange(file) {
   const result = run('git', [...DIFF_ARGS, '--', `:(top,literal)${file}`], {
     maxBuffer: DIFF_MAX_BUFFER,
   });
@@ -42,23 +52,32 @@ function readAddedLines(file) {
       result.error?.message || result.stderr?.trim(),
     );
   }
-  const state = { added: [], newLine: null };
+  const state = { added: [], hunks: [], newLine: null };
   for (const rawLine of result.stdout.split('\n')) {
-    updateAddedLineState(state, rawLine);
+    updateChangeState(state, rawLine);
   }
-  return state.added;
+  return { added: state.added, hunks: state.hunks };
 }
 
 // With `--unified=0` a hunk holds only removed lines, added lines, and
 // "\ No newline" markers. File headers precede the first hunk, so an added
 // line whose text starts with "++" is still an added line.
-function updateAddedLineState(state, rawLine) {
+function updateChangeState(state, rawLine) {
   const hunk = rawLine.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
   if (hunk) {
     state.newLine = Number(hunk[1]);
+    state.hunks.push({ removed: [], added: [] });
     return;
   }
-  if (state.newLine === null || !rawLine.startsWith('+')) return;
-  state.added.push({ line: state.newLine, text: rawLine.slice(1) });
+  if (state.newLine === null) return;
+  const current = state.hunks.at(-1);
+  if (rawLine.startsWith('-')) {
+    current.removed.push(rawLine.slice(1));
+    return;
+  }
+  if (!rawLine.startsWith('+')) return;
+  const source = { line: state.newLine, text: rawLine.slice(1) };
+  state.added.push(source);
+  current.added.push(source);
   state.newLine += 1;
 }
